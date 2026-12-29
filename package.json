@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e",
     "db:connect": "python3 src/scripts/connect-db.py && tsx src/scripts/check-db.ts",
+    "email:connect": "tsx src/scripts/connect-email.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed-villas.ts",

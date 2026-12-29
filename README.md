@@ -40,6 +40,7 @@ Two people, at villas 7 and 120, are waiting for the admin to approve them.
 | `npm run db:seed` | Adds any missing villas. Safe in production and safe to repeat: existing rows are never changed |
 | `npm run db:demo` | Demo data. Refuses to run with `NODE_ENV=production`, a hosted database, or a database that already has accounts |
 | `npm run admin:create` | Creates an admin. Asks questions, or reads `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_MOBILE`, `ADMIN_PASSWORD`, `ADMIN_VILLA` |
+| `npm run email:connect -- name@gmail.com` | Checks a Gmail app password, sends a test email and stores the SMTP settings in Vercel. Redeploy afterwards |
 | `npm run maintenance` | Deletes old number plates, sessions and notifications, and marks expired requests |
 | `npm run lint` / `typecheck` / `test` | ESLint, TypeScript, Vitest |
 | `npm run test:e2e` | Playwright, against a production build. Run `npm run build` first |
