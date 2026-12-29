@@ -271,3 +271,22 @@ test("e) ask one villa that hasn't offered anything, and choose which emails to 
   await expect(email).toBeChecked();
   if (process.env.SHOTS) { await host.screenshot({ path: `${process.env.SHOTS}/notes.png` }); const p = await (await browser.newContext()).newPage(); await p.goto("/register"); await p.screenshot({ path: `${process.env.SHOTS}/reg.png`, fullPage: true }); }
 });
+
+test("f) ask to stay a bit longer than the offer", async ({ browser }) => {
+  const [owner, host] = await Promise.all([login(browser, 57), login(browser, 58)]);
+  await offerFromMap(owner, 1, at(6, 9), at(6, 11));
+  await owner.goto("/parking");
+  await host.goto("/map");
+  await findVilla(host, 57);
+  await host.getByRole("button", { name: "Request a space" }).click();
+  await expect(host.getByRole("button", { name: "Send request" })).toBeEnabled();
+  await setWindow(host, at(6, 9), at(6, 11.5));
+  if (process.env.SHOTS) await host.screenshot({ path: `${process.env.SHOTS}/f1.png` });
+  await host.getByRole("button", { name: "Ask for this time" }).click();
+  await expect(host.getByTestId("toast")).toContainText("Request sent to villa 57");
+  await expect(owner.getByText("If you approve, your offer becomes")).toBeVisible();
+  if (process.env.SHOTS) await owner.screenshot({ path: `${process.env.SHOTS}/f2.png` });
+  await owner.getByRole("button", { name: "Approve villa 58" }).click();
+  await expect(owner.getByRole("region", { name: "Coming up" })).toContainText("9am to 11:30am");
+  await expect(owner.getByRole("region", { name: "Spaces I'm sharing" })).toContainText("9am to 11:30am");
+});

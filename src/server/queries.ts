@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { bookings, changes, needs, notifications, offers, plates, pledges, requests, users, villas } from "@/db/schema";
-import { freeSegments, type Slot } from "@/lib/capacity";
+import { contains, freeSegments, offerToStretch, type Slot } from "@/lib/capacity";
 import { nearestGate, type GateId } from "@/lib/graph";
 import { DAY, GUEST_LINK_GRACE } from "@/lib/time";
 import { requireVilla, villaNumbers, type Actor } from "./core";
@@ -78,13 +78,18 @@ export async function getDashboard(db: DB, user: Actor, now = Date.now()) {
     ...myBookings.flatMap((x) => [x.ownerVillaId, x.hostVillaId]),
   ]);
   const num = (id: number) => numbers.get(id) ?? id;
+  /** Saying yes to a private ask can make one of this villa's offers longer. This is the offer's new time, so they know first. */
+  const stretches = (n: Slot) => {
+    const found = offerToStretch(myOffers.filter((o) => o.status === "active" && o.endAt > now), (id) => incoming.filter((x) => x.r.offerId === id && x.r.status === "approved").map((x) => x.r), n);
+    return found && !contains(found.offer, n) ? found.window : null;
+  };
   return {
     offers: myOffers.map((o) => {
       const rs = incoming.filter((x) => x.r.offerId === o.id);
       return { id: o.id, spaces: o.spaces, startAt: o.startAt, endAt: o.endAt, note: o.note, status: o.status, booked: rs.filter((x) => x.r.status === "approved").length };
     }),
     /** `ask` means this villa was asked privately, rather than for a space it had offered. */
-    incoming: [...asked.map((n) => ({ id: n.id, ask: true, villa: num(n.villaId), spaces: n.spaces, startAt: n.startAt, endAt: n.endAt, message: n.note })), ...incoming.filter((x) => live(x.r, now) === "pending").map(({ r }) => ({ id: r.id, ask: false, villa: num(r.villaId), spaces: r.spaces, startAt: r.startAt, endAt: r.endAt, message: r.message }))],
+    incoming: [...asked.map((n) => ({ id: n.id, ask: true, stretches: stretches(n), villa: num(n.villaId), spaces: n.spaces, startAt: n.startAt, endAt: n.endAt, message: n.note })), ...incoming.filter((x) => live(x.r, now) === "pending").map(({ r }) => ({ id: r.id, ask: false, stretches: null, villa: num(r.villaId), spaces: r.spaces, startAt: r.startAt, endAt: r.endAt, message: r.message }))],
     requests: [
       ...myAsks.map((n) => ({ id: n.id, ask: true, villa: num(n.targetVillaId!), spaces: n.spaces, startAt: n.startAt, endAt: n.endAt, status: n.status === "open" ? (n.expiresAt > now ? ("pending" as const) : ("expired" as const)) : n.status })),
       ...myRequests.map(({ r, owner }) => ({ id: r.id, ask: false, villa: num(owner), spaces: r.spaces, startAt: r.startAt, endAt: r.endAt, status: live(r, now) })),

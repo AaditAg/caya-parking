@@ -143,7 +143,7 @@ Backups contain names, mobile numbers and possibly number plates. Encrypt them a
 - Cancelling a booking stops sharing contact details and deletes its plates straight away.
 - If a villa's last resident is deactivated, its offers, needs and bookings are cancelled and neighbours told.
 - Open posts appear in the app for everyone. They are emailed only to people who opted in, at sign-up or on the Notifications page. Requests to a villa are always emailed.
-- One villa can be asked privately even if it has offered nothing. A yes books straight away. A villa can wait for up to 5 such answers at a time.
+- One villa can be asked privately even if it has offered nothing. A yes books straight away, using a space already offered at that time if there is one and making that offer longer to fit. A villa can wait for up to 5 such answers at a time.
 - Offer notes, need notes and request messages can be read before a booking. The forms ask people not to include personal details in offer notes.
 - One guest plate per booked space.
 - "Tonight" means 7pm. "This weekend" means Saturday at 7pm, or Sunday if it is already Sunday.

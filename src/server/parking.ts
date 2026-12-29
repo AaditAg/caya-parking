@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNotNull, lt } from "drizzle-orm";
 import type { DB, Reader, Tx } from "@/db/client";
 import { bookings, needs, offers, plates, pledges, reports, requests, users } from "@/db/schema";
-import { contains, fits, overlaps, peakUsage, VILLA_SPACES, type Slot, type Window } from "@/lib/capacity";
+import { contains, fits, offerToStretch, overlaps, peakUsage, VILLA_SPACES, type Slot, type Window } from "@/lib/capacity";
 import { formatWindow, fromDubaiInput, MAX_DURATION, MINUTE, NOW_GRACE, toDubaiInput } from "@/lib/time";
 import { mutate, newId, newToken, notifyCommunity, notifyVilla, plural, requireVilla, UserError, villaNumber, type Actor, type Outbox } from "./core";
 
@@ -229,16 +229,32 @@ export async function answerAsk(db: DB, user: Actor, input: { id: string; accept
     const mine = await villaNumber(tx, actor.villaId);
     const when = formatWindow(n.startAt, n.endAt, now);
     const slot = { startAt: n.startAt, endAt: n.endAt, spaces: n.spaces };
-    if (input.accept) await assertVillaCapacity(tx, actor.villaId, slot, now);
+    // Use a space this villa is already offering at that time, if there is one, by stretching the offer to fit.
+    let stretched: ReturnType<typeof offerToStretch<typeof offers.$inferSelect>> = null;
+    if (input.accept) {
+      const own = await tx.select().from(offers).where(and(eq(offers.villaId, actor.villaId), eq(offers.status, "active"), gt(offers.endAt, now)));
+      const taken = own.length ? await tx.select().from(requests).where(and(inArray(requests.offerId, own.map((o) => o.id)), eq(requests.status, "approved"))) : [];
+      stretched = offerToStretch(own, (offerId) => taken.filter((r) => r.offerId === offerId), slot);
+      if (stretched) {
+        const longer = { ...stretched.window, spaces: stretched.offer.spaces };
+        if (!fits(await villaReservations(tx, actor.villaId, longer, now, { offerId: stretched.offer.id }), longer)) stretched = null;
+      }
+      if (!stretched) await assertVillaCapacity(tx, actor.villaId, slot, now);
+    }
     await tx.update(needs).set({ status: input.accept ? "accepted" : "declined" }).where(eq(needs.id, n.id));
     if (!input.accept) {
       await notifyVilla(tx, outbox, n.villaId, { type: "declined", title: `Villa ${mine} can't share this time`, body: `You asked about ${when}. Have a look at the map for other spaces, or post to everyone.`, link: "/parking" }, now);
       return null;
     }
-    const pledgeId = newId();
-    await tx.insert(pledges).values({ id: pledgeId, needId: n.id, villaId: actor.villaId, userId: actor.id, ...slot, expiresAt: n.expiresAt, status: "accepted", createdAt: now });
+    const sourceId = newId();
+    if (stretched) {
+      await tx.update(offers).set(stretched.window).where(eq(offers.id, stretched.offer.id));
+      await tx.insert(requests).values({ id: sourceId, offerId: stretched.offer.id, villaId: n.villaId, userId: n.userId, ...slot, expiresAt: n.expiresAt, message: n.note, status: "approved", createdAt: now });
+    } else {
+      await tx.insert(pledges).values({ id: sourceId, needId: n.id, villaId: actor.villaId, userId: actor.id, ...slot, expiresAt: n.expiresAt, status: "accepted", createdAt: now });
+    }
     const id = newId();
-    await tx.insert(bookings).values({ id, pledgeId, ownerVillaId: actor.villaId, ownerUserId: actor.id, hostVillaId: n.villaId, hostUserId: n.userId, ...slot, createdAt: now });
+    await tx.insert(bookings).values({ id, ...(stretched ? { requestId: sourceId } : { pledgeId: sourceId }), ownerVillaId: actor.villaId, ownerUserId: actor.id, hostVillaId: n.villaId, hostUserId: n.userId, ...slot, createdAt: now });
     await notifyVilla(tx, outbox, n.villaId, { type: "approved", title: `Villa ${mine} said yes`, body: `${plural(n.spaces)} booked, ${when}. Contact details are in the booking.`, link: `/bookings/${id}` }, now);
     return id;
   });

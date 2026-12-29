@@ -84,7 +84,7 @@ export function ParkingDashboard({ d, now, villa }: { d: Dashboard; now: number;
             ...d.incoming.map((r) => (
               <li key={r.id} className="card border-l-4 border-l-[#f2b43c]">
                 <p><strong>{r.ask ? `Villa ${r.villa} is asking to borrow ${spacesLabel(r.spaces)}` : `Villa ${r.villa} would like ${spacesLabel(r.spaces)}`}</strong><br />{when(r)}</p>
-                {r.ask && <p className="mt-1 text-sm">They asked only your villa. You don&apos;t need to have offered a space.</p>}
+                {r.stretches ? <p className="mt-1 text-sm">This is outside the time you offered. If you approve, your offer becomes {when(r.stretches)}.</p> : r.ask && <p className="mt-1 text-sm">They asked only your villa. You don&apos;t need to have offered a space.</p>}
                 {r.message && <p className="mt-1 text-sm text-muted">“{r.message}”</p>}
                 <div className="mt-3 flex gap-2">
                   <button type="button" className="btn-main flex-1" disabled={busy} aria-label={`Approve villa ${r.villa}`} onClick={() => act<unknown>(() => (r.ask ? answerAskAction({ id: r.id, accept: true }) : decideRequestAction({ id: r.id, approve: true })), `Booked with villa ${r.villa}. You can now see each other's contact details.`)}>Approve</button>

@@ -1,3 +1,5 @@
+import { MAX_DURATION } from "./time";
+
 /** Pure capacity rules, shared by the server and the map. Windows are half-open: [start, end). */
 export const VILLA_SPACES = 2;
 
@@ -56,4 +58,17 @@ export function freeThroughout(segments: readonly Slot[], window: Window): numbe
     if (cursor >= window.endAt) return min;
   }
   return 0;
+}
+
+/**
+ * The offer a private ask should use, and how long that offer must become to cover it. An ask for 9 to 11:30 uses a
+ * space already offered from 9 to 11, rather than taking the villa's other one.
+ */
+export function offerToStretch<O extends Slot & { id: string }>(offers: O[], approved: (offerId: string) => Slot[], ask: Slot): { offer: O; window: Window } | null {
+  for (const offer of offers) {
+    if (!overlaps(offer, ask) || !fits(approved(offer.id), ask, offer.spaces)) continue;
+    const window = { startAt: Math.min(offer.startAt, ask.startAt), endAt: Math.max(offer.endAt, ask.endAt) };
+    if (window.endAt - window.startAt <= MAX_DURATION) return { offer, window };
+  }
+  return null;
 }

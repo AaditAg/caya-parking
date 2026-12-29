@@ -90,18 +90,20 @@ function OfferRequest({ offer, now, t, villa, canAsk, onDone }: { offer: MapOffe
   const { busy, error, run } = useAction();
   const invalid = windowProblem(window, now);
   const free = invalid ? 0 : freeThroughout(offer.free, toWindow(window, now));
+  /** Not covered by the offer, so this becomes a private ask that the owner can still say yes to. */
+  const outside = !invalid && free < spaces;
   return (
     <div className="space-y-3">
       <OfferSummary offer={offer} now={now} />
       {canAsk && !open && <button type="button" className="btn-main w-full" onClick={() => setOpen(true)}>Request a space</button>}
       {open && (
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(() => requestSpacesAction({ items: [{ offerId: offer.id, spaces }], window, message }), () => onDone(`Request sent to villa ${villa.number}. We'll let you know when they answer.`)); }}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run<unknown>(() => (outside ? askVillaAction({ villaId: villa.id, spaces, window, note: message }) : requestSpacesAction({ items: [{ offerId: offer.id, spaces }], window, message })), () => onDone(`Request sent to villa ${villa.number}. We'll let you know when they answer.`)); }}>
           <Stepper label="Spaces" value={spaces} max={2} onChange={setSpaces} />
           <WindowPicker value={window} now={now} onChange={setWindow} />
-          {!invalid && free < spaces && <p className="text-sm font-medium text-danger">{free ? `Only ${spacesLabel(free)} free for all of that time.` : "That's outside the time this villa is sharing."}</p>}
+          {outside && <p className="rounded-xl bg-amber-soft px-3 py-2 text-sm">{free ? `Only ${spacesLabel(free)} free for all of that time.` : "That's not all free in this offer."} You can still ask, and villa {villa.number} can say yes or no.</p>}
           <Field label="Message (optional)" value={message} maxLength={200} placeholder="e.g. family dinner, two small cars" onChange={(e) => setMessage(e.target.value)} />
           <ErrorNote>{error}</ErrorNote>
-          <button className="btn-main w-full" disabled={busy || !!invalid || free < spaces}>{busy ? "Sending…" : "Send request"}</button>
+          <button className="btn-main w-full" disabled={busy || !!invalid}>{busy ? "Sending…" : outside ? "Ask for this time" : "Send request"}</button>
         </form>
       )}
     </div>

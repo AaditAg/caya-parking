@@ -211,6 +211,32 @@ describe("asking one villa", () => {
     await p.cancelBooking(db, host, { id: booking, reason: "Plans changed" }, NOW);
     await offer(owner, 2);
   });
+  it("stretches an offer that is too short, instead of taking the other space", async () => {
+    const owner = await resident(db, 10); const host = await resident(db, 20); const other = await resident(db, 30);
+    const morning = on("03T09:00", "03T11:00"); const longer = on("03T09:00", "03T11:30");
+    const o = await offer(owner, 1, morning);
+    const id = await askFor(host, 10, 1, longer);
+    const [shown] = (await getDashboard(db, owner, NOW)).incoming;
+    expect(toDubaiInput(shown.stretches!.endAt)).toBe(longer.end);
+    const booking = (await p.answerAsk(db, owner, { id, accept: true }, NOW))!;
+    expect(toDubaiInput((await db.select().from(offers).where(eq(offers.id, o)))[0].endAt)).toBe(longer.end);
+    expect((await getMapData(db, other, NOW)).offers).toHaveLength(0);
+    await offer(owner, 1, longer); // the other space was left alone
+    await expect(offer(owner, 1, longer)).rejects.toThrow("already offered or pledged");
+    await p.cancelBooking(db, host, { id: booking, reason: "Plans changed" }, NOW);
+    expect((await getMapData(db, other, NOW)).offers).toHaveLength(2);
+  });
+  it("can stretch an offer of both spaces, but never past what is really free", async () => {
+    const owner = await resident(db, 10); const host = await resident(db, 20); const later = await resident(db, 30);
+    const o = await offer(owner, 2, on("03T09:00", "03T11:00"));
+    await p.answerAsk(db, owner, { id: await askFor(host, 10, 1, on("03T09:00", "03T11:30")), accept: true }, NOW);
+    expect((await getMapData(db, later, NOW)).offers[0].free.map((s) => s.spaces)).toEqual([1]);
+    // Another offer already has both spaces from noon, so this one can't grow into it.
+    await offer(owner, 2, on("03T12:00", "03T14:00"));
+    const id = await askFor(later, 10, 1, on("03T10:00", "03T12:30"));
+    await expect(p.answerAsk(db, owner, { id, accept: true }, NOW)).rejects.toThrow();
+    expect(toDubaiInput((await db.select().from(offers).where(eq(offers.id, o)))[0].endAt)).toBe("2026-01-03T11:30");
+  });
   it("never goes past 2 spaces, even with two yeses at once", async () => {
     const owner = await resident(db, 10);
     const ids = await Promise.all([20, 30, 40].map(async (n) => askFor(await resident(db, n), 10)));
