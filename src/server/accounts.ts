@@ -59,7 +59,7 @@ export async function login(db: DB, input: { email: string; password: string }, 
 export async function sessionActor(db: DB, token: string | undefined, now = Date.now()): Promise<Actor | null> {
   if (!token) return null;
   const [row] = await db
-    .select({ id: users.id, name: users.name, email: users.email, mobile: users.mobile, role: users.role, villaId: users.villaId, muteNeeds: users.muteNeeds, emailNeeds: users.emailNeeds })
+    .select({ id: users.id, name: users.name, email: users.email, mobile: users.mobile, role: users.role, villaId: users.villaId, emailNeeds: users.emailNeeds })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, sha(token)), gt(sessions.expiresAt, now), eq(users.active, true)));
@@ -155,8 +155,6 @@ export async function createAdmin(db: DB, input: { name: string; email: string; 
 
 export const updateProfile = (db: DB, actor: Actor, input: { name: string; mobile: string }) =>
   db.update(users).set({ name: input.name, mobile: input.mobile }).where(eq(users.id, actor.id));
-
-export const setMuteNeeds = (db: DB, actor: Actor, mute: boolean) => db.update(users).set({ muteNeeds: mute }).where(eq(users.id, actor.id));
 
 export const setEmailNeeds = (db: DB, actor: Actor, on: boolean) => db.update(users).set({ emailNeeds: on }).where(eq(users.id, actor.id));
 

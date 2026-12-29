@@ -239,9 +239,8 @@ describe("emails", () => {
   it("always go out for direct requests, and for open posts only to people who opted in", async () => {
     const sent: Outbox = [];
     const host = await resident(db, 20);
-    const keen = await resident(db, 10); const quiet = await resident(db, 30); const muted = await resident(db, 40);
-    await db.update(users).set({ emailNeeds: true }).where(inArray(users.id, [keen.id, muted.id, host.id]));
-    await db.update(users).set({ muteNeeds: true }).where(eq(users.id, muted.id));
+    const keen = await resident(db, 10); const quiet = await resident(db, 30);
+    await db.update(users).set({ emailNeeds: true }).where(inArray(users.id, [keen.id, host.id]));
     await mutate(db, async (tx, outbox) => { await notifyCommunity(tx, outbox, 20, { type: "need", title: "Post", body: "Body", link: "/map" }, NOW); sent.push(...outbox.splice(0)); });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: "", bcc: [keen.email] });

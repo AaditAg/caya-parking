@@ -49,7 +49,7 @@ export function RegisterForm() {
       <Field label="Password" name="password" type="password" autoComplete="new-password" minLength={10} required hint="At least 10 characters." />
       <label className="card flex items-start gap-3">
         <input type="checkbox" name="emailNeeds" className="mt-0.5 size-5 shrink-0 accent-green" />
-        <span><strong>Email me when any neighbour needs parking</strong><br /><span className="text-sm text-muted">Optional. We&apos;ll always email you about your own account, requests and bookings.</span></span>
+        <span><strong>Email me when any neighbour needs parking</strong><br /><span className="text-sm text-muted">Optional. You&apos;ll always see these posts in the app, and we&apos;ll always email you about your own account, requests and bookings.</span></span>
       </label>
       <ErrorNote>{error}</ErrorNote>
       <button className="btn-main w-full" disabled={busy}>{busy ? "Sending…" : "Create my account"}</button>

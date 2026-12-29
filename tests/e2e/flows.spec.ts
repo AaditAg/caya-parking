@@ -211,7 +211,7 @@ test("e) ask one villa that hasn't offered anything, and choose which emails to 
   await expect(host.getByText("Your guests park at villa 55")).toBeVisible();
 
   await host.goto("/notifications");
-  const email = host.getByLabel("Email me about those posts too");
+  const email = host.getByLabel("Email me when any neighbour needs parking");
   await expect(email).not.toBeChecked();
   await email.click();
   await expect(email).toBeChecked();

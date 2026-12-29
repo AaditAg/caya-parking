@@ -45,6 +45,7 @@ export const users = caya.table(
     active: boolean("active").notNull().default(true),
     /** Signed up but not yet approved by an admin. Always inactive, so every access check already refuses them. */
     pending: boolean("pending").notNull().default(false),
+    /** No longer used: everyone always sees open posts in the app. */
     muteNeeds: boolean("mute_needs").notNull().default(false),
     /** Emails about open posts are opt-in. Anything sent to this villa directly is always emailed. */
     emailNeeds: boolean("email_needs").notNull().default(false),

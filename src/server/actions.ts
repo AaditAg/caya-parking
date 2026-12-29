@@ -97,9 +97,6 @@ export async function updateProfileAction(input: { name: string; mobile: string 
 export async function changePasswordAction(input: { current: string; next: string }): Promise<Result<void>> {
   return signedIn(z.object({ current: z.string().min(1).max(200), next: password }), input, async (a, d) => accounts.changePassword(getDb(), a, d, (await sessionToken()) ?? ""));
 }
-export async function muteNeedsAction(mute: boolean): Promise<Result<void>> {
-  return signedIn(z.boolean(), mute, (a, d) => done(accounts.setMuteNeeds(getDb(), a, d)));
-}
 export async function emailNeedsAction(on: boolean): Promise<Result<void>> {
   return signedIn(z.boolean(), on, (a, d) => done(accounts.setEmailNeeds(getDb(), a, d)));
 }

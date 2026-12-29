@@ -18,7 +18,6 @@ export interface Actor {
   mobile: string;
   role: "resident" | "admin";
   villaId: number | null;
-  muteNeeds: boolean;
   emailNeeds: boolean;
 }
 export type VillaActor = Actor & { villaId: number };
@@ -79,7 +78,7 @@ export async function notifyAdmins(tx: Tx, outbox: Outbox, note: Note, now: numb
 
 /** Open posts go to everyone in the app, but are emailed only to people who asked for that. */
 export async function notifyCommunity(tx: Tx, outbox: Outbox, exceptVillaId: number, note: Note, now: number) {
-  const people = await tx.select({ id: users.id, villaId: users.villaId, email: users.email, emailNeeds: users.emailNeeds }).from(users).where(and(eq(users.active, true), eq(users.muteNeeds, false)));
+  const people = await tx.select({ id: users.id, villaId: users.villaId, email: users.email, emailNeeds: users.emailNeeds }).from(users).where(eq(users.active, true));
   const others = people.filter((p) => p.villaId !== null && p.villaId !== exceptVillaId);
   await insertNotes(tx, others.map((p) => p.id), note, now);
   const emails = others.filter((p) => p.emailNeeds).map((p) => p.email);
