@@ -78,7 +78,22 @@ test("a) sign up, wait for approval, offer through the map, cross-phase request,
   await expect(friend.getByRole("img", { name: /Drive from the Caya gate \(north\) to villa 12/ })).toBeVisible();
   expect(await friend.content()).not.toMatch(/Newcomer|Neighbour|97150|DUBAI A 1/);
   expect(await friend.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // Every villa is numbered once the map is close enough to read.
+  const walkMap = friend.getByRole("img", { name: /Walk from villa 12 to villa 200/ });
+  const zoomIn = friend.getByRole("button", { name: "Zoom in" }).last();
+  await expect(friend.locator("#community-numbers text")).toHaveCount(245);
+  await expect(walkMap.locator(".villa-numbers").first()).toBeHidden();
   if (process.env.SHOTS) await friend.screenshot({ path: `${process.env.SHOTS}/guest.png`, fullPage: true });
+  while (await zoomIn.isEnabled()) await zoomIn.click();
+  await expect(walkMap.locator(".villa-numbers").first()).toBeVisible();
+  // Zooming goes to the parking villa, not to a corner of the map.
+  const offCentre = () => walkMap.evaluate((svg) => {
+    const box = svg.closest("[role=group]")!.getBoundingClientRect();
+    const villa = [...svg.querySelectorAll(":scope > g .villa-numbers text")].find((t) => t.textContent === "12")!.getBoundingClientRect();
+    return Math.max(Math.abs(villa.x + villa.width / 2 - box.x - box.width / 2), Math.abs(villa.y + villa.height / 2 - box.y - box.height / 2));
+  });
+  expect(await offCentre()).toBeLessThan(60);
+  if (process.env.SHOTS) await friend.screenshot({ path: `${process.env.SHOTS}/zoomed.png`, fullPage: true });
   if (process.env.SHOTS) await guest.getByRole("region", { name: "Share with guests" }).screenshot({ path: `${process.env.SHOTS}/card.png` });
 
   // Another resident cannot open the booking.
@@ -193,6 +208,9 @@ test("d) switch between All, Caya and Caya II", async ({ browser }) => {
 
 test("e) ask one villa that hasn't offered anything, and choose which emails to get", async ({ browser }) => {
   const [host, owner] = await Promise.all([login(browser, 50), login(browser, 55)]);
+  // Opened before anything happens, and never reloaded: everything below has to arrive by itself.
+  await owner.goto("/parking");
+  await expect(owner.getByText("Nothing going on right now")).toBeVisible();
   await findVilla(host, 56);
   await expect(host.getByText("No one from this villa has joined yet")).toBeVisible();
   await findVilla(host, 55);
@@ -202,13 +220,15 @@ test("e) ask one villa that hasn't offered anything, and choose which emails to 
   if (process.env.SHOTS) await host.screenshot({ path: `${process.env.SHOTS}/ask.png` });
   await host.getByRole("button", { name: "Ask villa 55" }).click();
   await expect(host.getByTestId("toast")).toContainText("We've asked villa 55");
-  await owner.goto("/parking");
   await expect(owner.getByText("Villa 50 is asking to borrow 1 space")).toBeVisible();
   if (process.env.SHOTS) await owner.screenshot({ path: `${process.env.SHOTS}/answer.png` });
   // Sections with nothing in them stay out of the way, and the main buttons open the right form.
   await expect(owner.getByRole("heading", { level: 2 })).toHaveText(["Needs your answer (1)"]);
   await owner.getByRole("button", { name: "Approve villa 50" }).click();
   await expect(owner.getByText("Booked with villa 50")).toBeVisible();
+  // The other villa is still on the map, where the answer shows up too.
+  await findVilla(host, 55);
+  await expect(host.getByRole("link", { name: "Open booking" })).toBeVisible();
   await host.goto("/parking");
   await expect(host.getByText("Your guests park at villa 55")).toBeVisible();
   await host.getByRole("link", { name: "I have a space" }).click();

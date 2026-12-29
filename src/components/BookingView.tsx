@@ -92,7 +92,7 @@ function GuestLink({ b, now }: { b: BookingDetail; now: number }) {
         </>
       ) : <button type="button" className="btn-main w-full" disabled={busy} onClick={() => set(true)}>{busy ? "Creating…" : "Create guest link"}</button>}
       <ErrorNote>{error}</ErrorNote>
-      <p className="text-sm text-muted">Anyone with the link can see both villa numbers, the booking times and the owner&apos;s note, but no names or mobile numbers. It stops working 3 hours after the booking ends, or straight away if the booking is cancelled.</p>
+      <p className="text-sm text-muted">Anyone with the link can see a map with villa numbers, the booking times and the owner&apos;s note, but no names or mobile numbers. It stops working 3 hours after the booking ends, or straight away if the booking is cancelled.</p>
     </section>
   );
 }

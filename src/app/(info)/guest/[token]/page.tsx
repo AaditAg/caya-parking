@@ -43,11 +43,11 @@ export default async function GuestPage({ params }: { params: Promise<{ token: s
       </div>
       <Step icon={<IconCar />} title="Drive in and park">
         <p>Use the <strong>{gate.name}</strong>. Villa {v.parking.number} is in {PHASE_NAMES[v.parking.phase]}.</p>
-        <GuestMap title={`Drive from the ${gate.name} to villa ${v.parking.number}`} route={routerFrom(gate.point, true).pathTo(v.parking)} from={{ at: gate.point, label: v.gate === "caya" ? "Caya gate" : "Caya II gate", color: "#6b4f1d" }} to={park} />
+        <GuestMap title={`Drive from the ${gate.name} to villa ${v.parking.number}`} route={routerFrom(gate.point, true).pathTo(v.parking)} from={{ at: gate.point, label: v.gate === "caya" ? "Caya gate" : "Caya II gate", color: "#6b4f1d" }} to={park} focus={park.at} />
       </Step>
       <Step icon={<IconWalk />} title="Walk to your host">
         <p>Villa {v.destination.number} is in {PHASE_NAMES[v.destination.phase]}. Take the same way back to your car.</p>
-        <GuestMap title={`Walk from villa ${v.parking.number} to villa ${v.destination.number}`} route={walk.pathTo(v.destination)} from={park} to={host} />
+        <GuestMap title={`Walk from villa ${v.parking.number} to villa ${v.destination.number}`} route={walk.pathTo(v.destination)} from={park} to={host} focus={park.at} />
       </Step>
       <p className="mt-5 text-sm text-muted">The maps are drawings and walking times are estimates. If you get stuck, call your host.</p>
     </main>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { MapData } from "@/server/queries";
 import { alreadyAsked, baysAt, describeVilla, freeAt, matchOffers, needAt } from "@/lib/status";
 import { routerFromVilla } from "@/lib/graph";
+import { CHANGED } from "../Header";
 import { leaveTo } from "@/lib/leave";
 import { spacesLabel } from "@/lib/labels";
 import { formatWindow, type Preset } from "@/lib/time";
@@ -54,9 +55,11 @@ export function MapHome({ initial, open, routeTo }: { initial: MapData; open: Pa
   }, []);
   useEffect(() => {
     const poll = () => { if (!document.hidden) void refresh(); };
+    // Changes arrive at once. The slower timer keeps "now" moving along.
     const timer = setInterval(poll, 30_000);
+    window.addEventListener(CHANGED, poll);
     document.addEventListener("visibilitychange", poll);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
+    return () => { clearInterval(timer); window.removeEventListener(CHANGED, poll); document.removeEventListener("visibilitychange", poll); };
   }, [refresh]);
   useEffect(() => {
     if (!toast) return;

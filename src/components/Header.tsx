@@ -1,25 +1,77 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { leaveTo } from "@/lib/leave";
 import { IconBell, IconCar, IconMap, IconSettings, IconUser } from "./ui/icons";
 import { Logo } from "./ui/Footer";
 
-export function Header({ unread, admin }: { unread: number; admin: boolean }) {
+const OFTEN = 4_000;
+/** Once nobody has touched the page for a while, there is no hurry. */
+const SELDOM = 30_000;
+const IDLE_AFTER = 5 * 60_000;
+
+/** The map loads its own data, so it listens for this instead of being refreshed as a page. */
+export const CHANGED = "caya:changed";
+
+/** Keeps the open page up to date while it is on screen, and does nothing while it is hidden. */
+function useLivePage(unread: number, version: number) {
+  const router = useRouter();
   const path = usePathname();
+  const seen = useRef(version);
   const [live, setLive] = useState<{ base: number; n: number } | null>(null);
-  // A fresh page load always wins over an older poll.
-  const count = live && live.base === unread ? live.n : unread;
   useEffect(() => {
+    seen.current = Math.max(seen.current, version);
+    let timer = 0;
+    let busy = false;
+    let touched = Date.now();
+    let stopped = false;
     const check = async () => {
-      if (document.hidden) return;
-      const r = await fetch("/api/unread").catch(() => null);
-      if (r?.ok) setLive({ base: unread, n: ((await r.json()) as { unread: number }).unread });
+      window.clearTimeout(timer);
+      if (busy || stopped || document.hidden) return;
+      busy = true;
+      const r = await fetch("/api/pulse", { cache: "no-store" }).catch(() => null);
+      busy = false;
+      if (stopped) return;
+      if (r?.status === 401) return leaveTo("/login");
+      if (r?.ok) {
+        const pulse = (await r.json()) as { unread: number; version: number };
+        if (stopped) return;
+        setLive({ base: unread, n: pulse.unread });
+        if (pulse.version !== seen.current) {
+          seen.current = pulse.version;
+          if (path === "/map") window.dispatchEvent(new Event(CHANGED));
+          else router.refresh();
+        }
+      }
+      timer = window.setTimeout(check, Date.now() - touched > IDLE_AFTER ? SELDOM : OFTEN);
     };
-    const timer = setInterval(check, 30_000);
-    return () => clearInterval(timer);
-  }, [unread]);
+    const touch = () => {
+      const idle = Date.now() - touched > IDLE_AFTER;
+      touched = Date.now();
+      if (idle) void check();
+    };
+    const show = () => { if (!document.hidden) { touched = Date.now(); void check(); } };
+    timer = window.setTimeout(check, OFTEN);
+    document.addEventListener("visibilitychange", show);
+    window.addEventListener("pointerdown", touch);
+    window.addEventListener("keydown", touch);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", show);
+      window.removeEventListener("pointerdown", touch);
+      window.removeEventListener("keydown", touch);
+    };
+  }, [path, router, unread, version]);
+  // A fresh page load always wins over an older check.
+  return live && live.base === unread ? live.n : unread;
+}
+
+export function Header({ unread, version, admin }: { unread: number; version: number; admin: boolean }) {
+  const path = usePathname();
+  const count = useLivePage(unread, version);
   const item = (href: string, label: string, icon: React.ReactNode) => (
     <Link href={href} aria-label={label} aria-current={path.startsWith(href) ? "page" : undefined} className="relative flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-semibold hover:bg-sand aria-[current=page]:bg-green-soft aria-[current=page]:text-green">
       {icon}<span className="hidden md:inline">{label.split(",")[0]}</span>

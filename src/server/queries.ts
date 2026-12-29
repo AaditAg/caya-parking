@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { DB } from "@/db/client";
-import { bookings, needs, notifications, offers, plates, pledges, requests, users, villas } from "@/db/schema";
+import { bookings, changes, needs, notifications, offers, plates, pledges, requests, users, villas } from "@/db/schema";
 import { freeSegments, type Slot } from "@/lib/capacity";
 import { nearestGate, type GateId } from "@/lib/graph";
 import { DAY, GUEST_LINK_GRACE } from "@/lib/time";
@@ -130,7 +130,7 @@ export type BookingDetail = NonNullable<Awaited<ReturnType<typeof getBooking>>>;
 
 /**
  * For guests, who have no account: anyone with the link sees this and nothing else. No names, contact details,
- * plates or ids, and the other villas are plain shapes without numbers.
+ * plates or ids. The other villas are only a shape and a number, as on the street, with nothing about who offers what.
  */
 export async function getGuestView(db: DB, token: string, now = Date.now()) {
   const [b] = await db.select().from(bookings).where(and(eq(bookings.guestToken, token), eq(bookings.status, "confirmed"), gt(bookings.endAt, now - GUEST_LINK_GRACE)));
@@ -144,7 +144,7 @@ export async function getGuestView(db: DB, token: string, now = Date.now()) {
   const owner = all.find((v) => v.id === b.ownerVillaId)!;
   return {
     parking: place(b.ownerVillaId), destination: place(b.hostVillaId), gate: (owner.gate ?? nearestGate(owner)) as GateId,
-    others: all.filter((v) => v.id !== b.ownerVillaId && v.id !== b.hostVillaId).map(shape),
+    others: all.filter((v) => v.id !== b.ownerVillaId && v.id !== b.hostVillaId).map((v) => ({ ...shape(v), number: v.number })),
     spaces: b.spaces, startAt: b.startAt, endAt: b.endAt, note: offer?.note ?? "",
   };
 }
@@ -153,9 +153,13 @@ export const listNotifications = (db: DB, actor: Actor) =>
   db.select({ id: notifications.id, type: notifications.type, title: notifications.title, body: notifications.body, link: notifications.link, readAt: notifications.readAt, createdAt: notifications.createdAt })
     .from(notifications).where(eq(notifications.userId, actor.id)).orderBy(desc(notifications.createdAt)).limit(100);
 
-export async function unreadCount(db: DB, actor: Actor) {
-  const [{ n }] = await db.select({ n: count() }).from(notifications).where(and(eq(notifications.userId, actor.id), isNull(notifications.readAt)));
-  return n;
+/** What every open page asks for every few seconds: unread notifications, and a number that changes when anything does. */
+export async function getPulse(db: DB, actor: Actor) {
+  const [[{ unread }], [row]] = await Promise.all([
+    db.select({ unread: count() }).from(notifications).where(and(eq(notifications.userId, actor.id), isNull(notifications.readAt))),
+    db.select({ version: changes.version }).from(changes).where(eq(changes.id, 1)),
+  ]);
+  return { unread, version: row?.version ?? 0 };
 }
 export const markRead = (db: DB, actor: Actor, id?: string, now = Date.now()) =>
   db.update(notifications).set({ readAt: now }).where(and(eq(notifications.userId, actor.id), isNull(notifications.readAt), id ? eq(notifications.id, id) : undefined));

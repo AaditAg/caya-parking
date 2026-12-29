@@ -7,7 +7,7 @@ import { DAY, HOUR, toDubaiInput } from "@/lib/time";
 import { mutate, notifyCommunity, notifyVilla, type Outbox } from "@/server/core";
 import * as p from "@/server/parking";
 import { runMaintenance } from "@/server/maintenance";
-import { getBooking, getDashboard, getGuestView, getMapData } from "@/server/queries";
+import { getBooking, getDashboard, getGuestView, getMapData, getPulse } from "@/server/queries";
 import { connect, NOW, on, resident, testDb } from "./helpers";
 
 let db: DB;
@@ -268,7 +268,7 @@ describe("guest links", () => {
     const view = (await getGuestView(db, first, NOW))!;
     expect(view).toMatchObject({ parking: { number: 10 }, destination: { number: 200 }, note: "Left side, please", spaces: 1 });
     expect(view.others).toHaveLength(245);
-    expect(Object.keys(view.others[0])).toEqual(["x", "y", "rotation", "frontage", "rear", "depth"]);
+    expect(Object.keys(view.others[0])).toEqual(["x", "y", "rotation", "frontage", "rear", "depth", "number"]);
     expect(JSON.stringify(view)).not.toMatch(/Secret|\+97150|12345/);
     expect(JSON.stringify(view)).not.toContain(id);
     expect(await getGuestView(db, "guess", NOW)).toBeNull();
@@ -289,11 +289,26 @@ describe("guest links", () => {
   });
 });
 
+describe("live updates", () => {
+  it("raises the version once per saved change, and not for one that failed", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 20);
+    const version = async () => (await getPulse(db, a)).version;
+    const before = await version();
+    const o = await offer(a, 2);
+    expect(await version()).toBe(before + 1);
+    await expect(offer(a, 1)).rejects.toThrow();
+    expect(await version()).toBe(before + 1);
+    await ask(b, o, 1);
+    expect(await getPulse(db, a)).toEqual({ unread: 1, version: before + 2 });
+    expect((await getPulse(db, b)).unread).toBe(0);
+  });
+});
+
 describe("database safeguards", () => {
   it("has row level security on every table, and no policies that open one up", async () => {
     const tables = await db.execute(sql`select relname, relrowsecurity from pg_class where relnamespace = 'caya'::regnamespace and relkind = 'r'`) as unknown as { rows?: { relrowsecurity: boolean }[] } & { relrowsecurity: boolean }[];
     const rows = tables.rows ?? [...tables];
-    expect(rows).toHaveLength(13);
+    expect(rows).toHaveLength(14);
     expect(rows.every((r) => r.relrowsecurity)).toBe(true);
     const policies = await db.execute(sql`select * from pg_policies where schemaname = 'caya'`) as unknown as { rows?: unknown[] } & unknown[];
     expect(policies.rows ?? [...policies]).toHaveLength(0);

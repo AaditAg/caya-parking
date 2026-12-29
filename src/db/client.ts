@@ -80,6 +80,9 @@ const WRITE_LOCK = 247_147_100;
 export function writeTx<T>(db: DB, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${sql.raw(String(WRITE_LOCK))})`);
-    return fn(tx);
+    const result = await fn(tx);
+    // Saved together with the change itself, so nobody can see the new version before the new data.
+    await tx.insert(schema.changes).values({ id: 1, version: 1 }).onConflictDoUpdate({ target: schema.changes.id, set: { version: sql`${schema.changes.version} + 1` } });
+    return result;
   }, { isolationLevel: "read committed" });
 }

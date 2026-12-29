@@ -7,7 +7,7 @@ test("visitors see no resident data", async ({ page, request }) => {
     await expect(page).toHaveURL(/\/login$/);
     expect(await page.content()).not.toMatch(/@e2e\.test|Neighbour \d|97150222/);
   }
-  for (const path of ["/api/map", "/api/unread"]) expect((await request.get(path)).status()).toBe(401);
+  for (const path of ["/api/map", "/api/pulse"]) expect((await request.get(path)).status()).toBe(401);
   // Server-rendered streams must not leak either.
   const rsc = await request.get("/map", { headers: { RSC: "1" }, maxRedirects: 0 });
   expect(await rsc.text()).not.toMatch(/villaId|Neighbour|97150222/);

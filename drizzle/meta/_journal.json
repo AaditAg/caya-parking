@@ -36,6 +36,13 @@
       "when": 1798579090469,
       "tag": "0004_ask_villa",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798580556713,
+      "tag": "0005_live_updates",
+      "breakpoints": true
     }
   ]
 }

@@ -75,6 +75,9 @@ export const passwordResets = caya.table(
   (t) => [index("password_resets_user").on(t.userId)],
 ).enableRLS();
 
+/** One row that goes up by one with every change, so open pages can cheaply ask whether anything is new. */
+export const changes = caya.table("changes", { id: integer("id").primaryKey(), version: bigint("version", { mode: "number" }).notNull() }).enableRLS();
+
 export const rateLimits = caya.table("rate_limits", {
   key: text("key").primaryKey(),
   count: integer("count").notNull(),
