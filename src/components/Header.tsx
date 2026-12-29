@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { leaveTo } from "@/lib/leave";
-import { IconBell, IconCar, IconMap, IconSettings, IconUser } from "./ui/icons";
+import { IconBell, IconMap, IconParking, IconSettings, IconUser } from "./ui/icons";
 import { Logo } from "./ui/Footer";
 
 const OFTEN = 4_000;
@@ -82,7 +82,7 @@ export function Header({ unread, version, admin }: { unread: number; version: nu
       <Link href="/map" className="flex min-h-11 items-center" aria-label="Caya Parking, home"><span className="max-[360px]:hidden"><Logo /></span></Link>
       <nav aria-label="Main" className="flex">
         {item("/map", "Map", <IconMap />)}
-        {item("/parking", "My Parking", <IconCar />)}
+        {item("/parking", "My Parking", <IconParking />)}
         {item("/notifications", count ? `Notifications, ${count} unread` : "Notifications", (
           <span className="relative"><IconBell />{count > 0 && <span className="absolute -top-2 left-2.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-clay px-1 text-[11px] font-bold text-white">{count > 99 ? "99+" : count}</span>}</span>
         ))}
