@@ -12,14 +12,15 @@ export interface MapVilla { id: number; number: number; phase: "caya" | "caya2";
 export interface MapOffer { id: string; villaId: number; note: string; free: Slot[] }
 export interface MapNeed { id: string; villaId: number; spaces: number; filled: number; startAt: number; endAt: number; note: string; pledged: boolean }
 export interface MapMine extends Slot { id: string; villaId: number; kind: "pending" | "booked"; role: "host" | "owner" }
-export interface MapData { now: number; myVillaId: number | null; villas: MapVilla[]; offers: MapOffer[]; needs: MapNeed[]; mine: MapMine[] }
+export interface MapData { now: number; myVillaId: number | null; villas: MapVilla[]; offers: MapOffer[]; needs: MapNeed[]; mine: MapMine[]; /** Villas with someone registered, so they can be asked privately. */ joined: number[] }
 
 export async function getMapData(db: DB, actor: Actor, now = Date.now()): Promise<MapData> {
   const me = actor.villaId ?? -1;
-  const [v, o, n] = await Promise.all([
+  const [v, o, n, j] = await Promise.all([
     db.select({ id: villas.id, number: villas.number, phase: villas.phase, cluster: villas.cluster, x: villas.x, y: villas.y, rotation: villas.rotation, frontage: villas.frontage, rear: villas.rear, depth: villas.depth }).from(villas).orderBy(villas.number),
     db.select().from(offers).where(and(eq(offers.status, "active"), gt(offers.endAt, now))),
-    db.select().from(needs).where(and(eq(needs.status, "open"), gt(needs.expiresAt, now))),
+    db.select().from(needs).where(and(eq(needs.status, "open"), gt(needs.expiresAt, now), or(isNull(needs.targetVillaId), eq(needs.villaId, me)))),
+    db.selectDistinct({ id: users.villaId }).from(users).where(eq(users.active, true)),
   ]);
   const [r, p, b] = await Promise.all([
     o.length ? db.select().from(requests).where(and(inArray(requests.offerId, o.map((x) => x.id)), inArray(requests.status, ["approved", "pending"]))) : [],
@@ -36,13 +37,16 @@ export async function getMapData(db: DB, actor: Actor, now = Date.now()): Promis
       .map((x) => ({ id: x.id, villaId: x.villaId, note: x.note, free: freeSegments(x, r.filter((q) => q.offerId === x.id && q.status === "approved"), now) }))
       .filter((x) => x.free.length > 0),
     needs: n
+      .filter((x) => x.targetVillaId === null)
       .map((x) => ({
         id: x.id, villaId: x.villaId, spaces: x.spaces, startAt: x.startAt, endAt: x.endAt, note: x.note,
         filled: p.filter((q) => q.needId === x.id && q.status === "accepted").reduce((s, q) => s + q.spaces, 0),
         pledged: p.some((q) => q.needId === x.id && q.villaId === me && (q.status === "accepted" || q.expiresAt > now)),
       }))
       .filter((x) => x.filled < x.spaces),
+    joined: j.flatMap((x) => (x.id === null ? [] : [x.id])),
     mine: [
+      ...n.filter((x) => x.targetVillaId !== null).map((x): MapMine => ({ id: x.id, ...pick(x), kind: "pending", role: "host", villaId: x.targetVillaId! })),
       ...b.map((x): MapMine => ({ id: x.id, ...pick(x), kind: "booked", role: x.ownerVillaId === me ? "owner" : "host", villaId: x.ownerVillaId })),
       ...r.filter((q) => q.villaId === me && q.status === "pending" && q.expiresAt > now).map((q): MapMine => ({ id: q.id, ...pick(q), kind: "pending", role: "host", villaId: offerVilla.get(q.offerId)! })),
       ...p.filter((q) => q.villaId === me && q.status === "pending" && q.expiresAt > now).map((q): MapMine => ({ id: q.id, ...pick(q), kind: "pending", role: "owner", villaId: me })),
@@ -57,17 +61,20 @@ export async function getDashboard(db: DB, user: Actor, now = Date.now()) {
   const actor = requireVilla(user);
   const me = actor.villaId;
   const since = now - 90 * DAY;
-  const [myOffers, incoming, myRequests, myNeeds, myPledges, myBookings] = await Promise.all([
+  const [myOffers, incoming, myRequests, allNeeds, myPledges, myBookings, asked] = await Promise.all([
     db.select().from(offers).where(and(eq(offers.villaId, me), gt(offers.endAt, since))).orderBy(offers.startAt),
     db.select({ r: requests }).from(requests).innerJoin(offers, eq(offers.id, requests.offerId)).where(and(eq(offers.villaId, me), inArray(requests.status, ["pending", "approved"]), gt(requests.endAt, now))).orderBy(requests.createdAt),
     db.select({ r: requests, owner: offers.villaId }).from(requests).innerJoin(offers, eq(offers.id, requests.offerId)).where(and(eq(requests.villaId, me), gt(requests.endAt, since))).orderBy(desc(requests.createdAt)),
     db.select().from(needs).where(and(eq(needs.villaId, me), gt(needs.endAt, since))).orderBy(needs.startAt),
     db.select({ p: pledges, host: needs.villaId }).from(pledges).innerJoin(needs, eq(needs.id, pledges.needId)).where(and(eq(pledges.villaId, me), gt(pledges.endAt, since))).orderBy(desc(pledges.createdAt)),
     db.select().from(bookings).where(and(or(eq(bookings.ownerVillaId, me), eq(bookings.hostVillaId, me)), gt(bookings.endAt, since))).orderBy(bookings.startAt),
+    db.select().from(needs).where(and(eq(needs.targetVillaId, me), eq(needs.status, "open"), gt(needs.expiresAt, now))).orderBy(needs.createdAt),
   ]);
+  const myNeeds = allNeeds.filter((n) => n.targetVillaId === null);
+  const myAsks = allNeeds.filter((n) => n.targetVillaId !== null);
   const needPledges = myNeeds.length ? await db.select().from(pledges).where(inArray(pledges.needId, myNeeds.map((n) => n.id))) : [];
   const numbers = await villaNumbers(db, [
-    ...incoming.map((x) => x.r.villaId), ...myRequests.map((x) => x.owner), ...needPledges.map((x) => x.villaId), ...myPledges.map((x) => x.host),
+    ...asked.map((x) => x.villaId), ...myAsks.map((x) => x.targetVillaId!), ...incoming.map((x) => x.r.villaId), ...myRequests.map((x) => x.owner), ...needPledges.map((x) => x.villaId), ...myPledges.map((x) => x.host),
     ...myBookings.flatMap((x) => [x.ownerVillaId, x.hostVillaId]),
   ]);
   const num = (id: number) => numbers.get(id) ?? id;
@@ -76,8 +83,12 @@ export async function getDashboard(db: DB, user: Actor, now = Date.now()) {
       const rs = incoming.filter((x) => x.r.offerId === o.id);
       return { id: o.id, spaces: o.spaces, startAt: o.startAt, endAt: o.endAt, note: o.note, status: o.status, booked: rs.filter((x) => x.r.status === "approved").length };
     }),
-    incoming: incoming.filter((x) => live(x.r, now) === "pending").map(({ r }) => ({ id: r.id, villa: num(r.villaId), spaces: r.spaces, startAt: r.startAt, endAt: r.endAt, message: r.message })),
-    requests: myRequests.map(({ r, owner }) => ({ id: r.id, villa: num(owner), spaces: r.spaces, startAt: r.startAt, endAt: r.endAt, status: live(r, now) })),
+    /** `ask` means this villa was asked privately, rather than for a space it had offered. */
+    incoming: [...asked.map((n) => ({ id: n.id, ask: true, villa: num(n.villaId), spaces: n.spaces, startAt: n.startAt, endAt: n.endAt, message: n.note })), ...incoming.filter((x) => live(x.r, now) === "pending").map(({ r }) => ({ id: r.id, ask: false, villa: num(r.villaId), spaces: r.spaces, startAt: r.startAt, endAt: r.endAt, message: r.message }))],
+    requests: [
+      ...myAsks.map((n) => ({ id: n.id, ask: true, villa: num(n.targetVillaId!), spaces: n.spaces, startAt: n.startAt, endAt: n.endAt, status: n.status === "open" ? (n.expiresAt > now ? ("pending" as const) : ("expired" as const)) : n.status })),
+      ...myRequests.map(({ r, owner }) => ({ id: r.id, ask: false, villa: num(owner), spaces: r.spaces, startAt: r.startAt, endAt: r.endAt, status: live(r, now) })),
+    ],
     needs: myNeeds.map((n) => {
       const ps = needPledges.filter((p) => p.needId === n.id);
       return {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { createPledgeAction, requestSpacesAction } from "@/server/actions";
+import { askVillaAction, createPledgeAction, requestSpacesAction } from "@/server/actions";
 import type { MapData, MapNeed, MapOffer, MapVilla } from "@/server/queries";
 import type { WindowInput } from "@/server/parking";
 import { freeThroughout } from "@/lib/capacity";
@@ -13,7 +13,7 @@ import { walkMinutes } from "@/lib/graph";
 import { Driveway, Stepper } from "../Driveway";
 import { IconWalk } from "../ui/icons";
 import { ErrorNote, Field, useAction } from "../ui/forms";
-import { toWindow, windowProblem, WindowPicker } from "../WindowPicker";
+import { quickWindows, toWindow, windowProblem, WindowPicker } from "../WindowPicker";
 import { OfferForm } from "./OfferForm";
 
 interface Props { data: MapData; villa: MapVilla; t: number; now: number; walk: number | null; startOffer: boolean; onDone: (message: string) => Promise<void>; onRoute: (villaId: number) => void }
@@ -62,6 +62,9 @@ export function VillaPanel(p: Props) {
             <p className="rounded-xl bg-sand p-3"><strong>Nothing offered.</strong> This villa isn&apos;t sharing a space at the moment.</p>
           )}
           {offers.map((o) => <OfferRequest key={o.id} offer={o} now={now} t={t} villa={villa} canAsk={data.myVillaId !== null} onDone={p.onDone} />)}
+          {data.myVillaId !== null && (data.joined.includes(villa.id)
+            ? <AskVilla villa={villa} now={now} other={offers.length > 0} onDone={p.onDone} />
+            : <p className="text-sm text-muted">No one from this villa has joined yet, so you can&apos;t ask them here.</p>)}
         </>
       )}
     </div>
@@ -102,6 +105,26 @@ function OfferRequest({ offer, now, t, villa, canAsk, onDone }: { offer: MapOffe
         </form>
       )}
     </div>
+  );
+}
+
+/** A private question to one villa, for when it hasn't offered the time you need. */
+function AskVilla({ villa, now, other, onDone }: { villa: MapVilla; now: number; other: boolean; onDone: Props["onDone"] }) {
+  const [open, setOpen] = useState(false);
+  const [window, setWindow] = useState<WindowInput>(() => quickWindows(now)[0].value);
+  const [spaces, setSpaces] = useState(1);
+  const [note, setNote] = useState("");
+  const { busy, error, run } = useAction();
+  if (!open) return <button type="button" className={`${other ? "btn-quiet" : "btn-main"} w-full`} onClick={() => setOpen(true)}>{other ? "Ask about another time" : "Ask this villa"}</button>;
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(() => askVillaAction({ villaId: villa.id, spaces, window, note }), () => onDone(`We've asked villa ${villa.number}. We'll let you know when they answer.`)); }}>
+      <p className="text-sm text-muted">Only villa {villa.number} will see this. If they say yes, it&apos;s booked.</p>
+      <Stepper label="Spaces" value={spaces} max={2} onChange={setSpaces} />
+      <WindowPicker value={window} now={now} onChange={setWindow} />
+      <Field label="Message (optional)" value={note} maxLength={200} placeholder="e.g. are you away this evening?" onChange={(e) => setNote(e.target.value)} />
+      <ErrorNote>{error}</ErrorNote>
+      <button className="btn-main w-full" disabled={busy || !!windowProblem(window, now)}>{busy ? "Sending…" : `Ask villa ${villa.number}`}</button>
+    </form>
   );
 }
 

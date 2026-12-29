@@ -19,6 +19,7 @@ export interface Actor {
   role: "resident" | "admin";
   villaId: number | null;
   muteNeeds: boolean;
+  emailNeeds: boolean;
 }
 export type VillaActor = Actor & { villaId: number };
 
@@ -76,10 +77,16 @@ export async function notifyAdmins(tx: Tx, outbox: Outbox, note: Note, now: numb
   for (const p of people) outbox.push({ to: p.email, subject: note.title, text: note.body, link: note.link });
 }
 
-/** New-need alerts go to the whole community, so they stay in the app and never fill inboxes. */
-export async function notifyCommunity(tx: Tx, exceptVillaId: number, note: Note, now: number) {
-  const people = await tx.select({ id: users.id, villaId: users.villaId }).from(users).where(and(eq(users.active, true), eq(users.muteNeeds, false)));
-  await insertNotes(tx, people.filter((p) => p.villaId !== null && p.villaId !== exceptVillaId).map((p) => p.id), note, now);
+/** Open posts go to everyone in the app, but are emailed only to people who asked for that. */
+export async function notifyCommunity(tx: Tx, outbox: Outbox, exceptVillaId: number, note: Note, now: number) {
+  const people = await tx.select({ id: users.id, villaId: users.villaId, email: users.email, emailNeeds: users.emailNeeds }).from(users).where(and(eq(users.active, true), eq(users.muteNeeds, false)));
+  const others = people.filter((p) => p.villaId !== null && p.villaId !== exceptVillaId);
+  await insertNotes(tx, others.map((p) => p.id), note, now);
+  const emails = others.filter((p) => p.emailNeeds).map((p) => p.email);
+  // One message with everyone in bcc: quick to send, and nobody sees anyone else's address.
+  for (let i = 0; i < emails.length; i += 90) {
+    outbox.push({ to: "", bcc: emails.slice(i, i + 90), subject: note.title, text: `${note.body}\n\nYou chose to get these emails. You can turn them off on the Notifications page.`, link: note.link });
+  }
 }
 
 export async function villaNumbers(db: Reader, ids: number[]): Promise<Map<number, number>> {

@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 
-export interface Mail { to: string; subject: string; text: string; link: string }
+export interface Mail { to: string; bcc?: string[]; subject: string; text: string; link: string }
 export interface Mailer { send(mail: Mail): Promise<void> }
 
 /** Vercel supplies the production address itself, so links work even before APP_URL is set. */
@@ -14,7 +14,7 @@ const consoleMailer: Mailer = {
   async send(mail) {
     // Production logs should not collect residents' addresses.
     if (process.env.NODE_ENV === "production") return;
-    console.log(`[email] to ${mail.to}: ${mail.subject}\n${body(mail)}\n`);
+    console.log(`[email] to ${mail.bcc?.join(", ") ?? mail.to}: ${mail.subject}\n${body(mail)}\n`);
   },
 };
 
@@ -32,7 +32,8 @@ export function getMailer(): Mailer {
   });
   return (mailer = {
     async send(mail) {
-      await transport.sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to: mail.to, subject: mail.subject, text: body(mail) });
+      const from = process.env.MAIL_FROM || process.env.SMTP_USER;
+      await transport.sendMail({ from, to: mail.to || from, bcc: mail.bcc, subject: mail.subject, text: body(mail) });
     },
   });
 }

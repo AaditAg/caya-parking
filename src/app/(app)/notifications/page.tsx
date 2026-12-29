@@ -12,7 +12,7 @@ export default async function NotificationsPage() {
   const actor = await requireActor();
   return (
     <>
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6"><NotificationList items={await listNotifications(getDb(), actor)} muted={actor.muteNeeds} now={serverNow()} /></main>
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6"><NotificationList items={await listNotifications(getDb(), actor)} muted={actor.muteNeeds} emailed={actor.emailNeeds} now={serverNow()} /></main>
       <Footer />
     </>
   );

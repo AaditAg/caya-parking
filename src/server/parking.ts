@@ -1,6 +1,6 @@
-import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lt } from "drizzle-orm";
 import type { DB, Reader, Tx } from "@/db/client";
-import { bookings, needs, offers, plates, pledges, reports, requests } from "@/db/schema";
+import { bookings, needs, offers, plates, pledges, reports, requests, users } from "@/db/schema";
 import { contains, fits, overlaps, peakUsage, VILLA_SPACES, type Slot, type Window } from "@/lib/capacity";
 import { formatWindow, fromDubaiInput, MAX_DURATION, MINUTE, NOW_GRACE, toDubaiInput } from "@/lib/time";
 import { mutate, newId, newToken, notifyCommunity, notifyVilla, plural, requireVilla, UserError, villaNumber, type Actor, type Outbox } from "./core";
@@ -188,10 +188,58 @@ export async function decideRequest(db: DB, user: Actor, input: { id: string; ap
 export async function createNeed(db: DB, user: Actor, input: { spaces: number; window: WindowInput; note: string }, now = Date.now()) {
   const actor = requireVilla(user);
   const w = resolveWindow(input.window, now);
-  return mutate(db, async (tx) => {
+  return mutate(db, async (tx, outbox) => {
     const id = newId();
     await tx.insert(needs).values({ id, villaId: actor.villaId, userId: actor.id, spaces: input.spaces, ...w, expiresAt: expiryFor(w, now), note: input.note, createdAt: now });
-    await notifyCommunity(tx, actor.villaId, { type: "need", title: `Villa ${await villaNumber(tx, actor.villaId)} needs ${plural(input.spaces)}`, body: `${formatWindow(w.startAt, w.endAt, now)}. Can you help?`, link: `/map?need=${id}` }, now);
+    await notifyCommunity(tx, outbox, actor.villaId, { type: "need", title: `Villa ${await villaNumber(tx, actor.villaId)} needs ${plural(input.spaces)}`, body: `${formatWindow(w.startAt, w.endAt, now)}. Can you help?`, link: `/map?need=${id}` }, now);
+    return id;
+  });
+}
+
+/** How many villas one villa can be waiting to hear from after asking them privately. */
+const MAX_ASKS = 5;
+
+/** Asks one villa privately, whether or not it has offered anything. Only that villa is told. */
+export async function askVilla(db: DB, user: Actor, input: { villaId: number; spaces: number; window: WindowInput; note: string }, now = Date.now()) {
+  const actor = requireVilla(user);
+  const w = resolveWindow(input.window, now);
+  if (input.villaId === actor.villaId) throw new UserError("That's your own villa. You can't request your own spaces.");
+  return mutate(db, async (tx, outbox) => {
+    const [someone] = await tx.select({ id: users.id }).from(users).where(and(eq(users.villaId, input.villaId), eq(users.active, true))).limit(1);
+    if (!someone) throw new UserError("No one from that villa has joined yet, so you can't ask them here.", "NOT_FOUND");
+    const waiting = await tx.select().from(needs).where(and(eq(needs.villaId, actor.villaId), isNotNull(needs.targetVillaId), eq(needs.status, "open"), gt(needs.expiresAt, now)));
+    if (waiting.some((n) => n.targetVillaId === input.villaId && overlaps(n, w))) throw new UserError("You're already waiting to hear back from that villa for that time.");
+    if (waiting.length >= MAX_ASKS) throw new UserError(`You're already waiting for ${MAX_ASKS} villas to answer. Take one back first, or post to everyone with “I need parking”.`);
+    const id = newId();
+    await tx.insert(needs).values({ id, villaId: actor.villaId, userId: actor.id, targetVillaId: input.villaId, spaces: input.spaces, ...w, expiresAt: expiryFor(w, now), note: input.note, createdAt: now });
+    await notifyVilla(tx, outbox, input.villaId, { type: "request", title: `Villa ${await villaNumber(tx, actor.villaId)} is asking to borrow ${plural(input.spaces)}`, body: `${formatWindow(w.startAt, w.endAt, now)}. Only your villa was asked. Say yes or no in My Parking.`, link: "/parking" }, now);
+    return id;
+  });
+}
+
+/** A yes books straight away, because the other villa has already said it wants the space. */
+export async function answerAsk(db: DB, user: Actor, input: { id: string; accept: boolean }, now = Date.now()): Promise<string | null> {
+  const actor = requireVilla(user);
+  return mutate(db, async (tx, outbox) => {
+    const [n] = await tx.select().from(needs).where(and(eq(needs.id, input.id), eq(needs.targetVillaId, actor.villaId)));
+    if (!n) throw new UserError("We couldn't find that request.", "NOT_FOUND");
+    if (n.status === "cancelled") throw new UserError("They no longer need your space.");
+    if (n.status !== "open") throw new UserError("That request has already been answered.");
+    if (n.expiresAt <= now) throw new UserError("That request expired before it was answered.");
+    const mine = await villaNumber(tx, actor.villaId);
+    const when = formatWindow(n.startAt, n.endAt, now);
+    const slot = { startAt: n.startAt, endAt: n.endAt, spaces: n.spaces };
+    if (input.accept) await assertVillaCapacity(tx, actor.villaId, slot, now);
+    await tx.update(needs).set({ status: input.accept ? "accepted" : "declined" }).where(eq(needs.id, n.id));
+    if (!input.accept) {
+      await notifyVilla(tx, outbox, n.villaId, { type: "declined", title: `Villa ${mine} can't share this time`, body: `You asked about ${when}. Have a look at the map for other spaces, or post to everyone.`, link: "/parking" }, now);
+      return null;
+    }
+    const pledgeId = newId();
+    await tx.insert(pledges).values({ id: pledgeId, needId: n.id, villaId: actor.villaId, userId: actor.id, ...slot, expiresAt: n.expiresAt, status: "accepted", createdAt: now });
+    const id = newId();
+    await tx.insert(bookings).values({ id, pledgeId, ownerVillaId: actor.villaId, ownerUserId: actor.id, hostVillaId: n.villaId, hostUserId: n.userId, ...slot, createdAt: now });
+    await notifyVilla(tx, outbox, n.villaId, { type: "approved", title: `Villa ${mine} said yes`, body: `${plural(n.spaces)} booked, ${when}. Contact details are in the booking.`, link: `/bookings/${id}` }, now);
     return id;
   });
 }
@@ -214,6 +262,10 @@ export async function closeNeed(db: DB, user: Actor, id: string, now = Date.now(
     const [need] = await tx.select().from(needs).where(and(eq(needs.id, id), eq(needs.villaId, actor.villaId)));
     if (!need || need.status !== "open") throw new UserError("That post is already closed.", "NOT_FOUND");
     await tx.update(needs).set({ status: "cancelled" }).where(eq(needs.id, id));
+    if (need.targetVillaId !== null) {
+      if (need.expiresAt > now) await notifyVilla(tx, outbox, need.targetVillaId, { type: "cancelled", title: `Villa ${await villaNumber(tx, actor.villaId)} no longer needs your space`, body: `They had asked about ${formatWindow(need.startAt, need.endAt, now)}. There's nothing you need to do.`, link: "/parking" }, now);
+      return;
+    }
     await releasePledges(tx, outbox, id, actor.villaId, "They no longer need more parking.", now);
   });
 }
@@ -222,7 +274,7 @@ export async function createPledge(db: DB, user: Actor, input: { needId: string;
   const actor = requireVilla(user);
   await mutate(db, async (tx, outbox) => {
     const [need] = await tx.select().from(needs).where(eq(needs.id, input.needId));
-    if (!need || need.status !== "open" || need.expiresAt <= now) throw new UserError("That post is closed, so no more help is needed.", "GONE");
+    if (!need || need.targetVillaId !== null || need.status !== "open" || need.expiresAt <= now) throw new UserError("That post is closed, so no more help is needed.", "GONE");
     if (need.villaId === actor.villaId) throw new UserError("That's your own post. You can't pledge spaces to yourself.");
     const all = await pledgesFor(tx, need.id);
     const left = need.spaces - acceptedSpaces(all);
@@ -327,6 +379,10 @@ export async function releaseVilla(tx: Tx, outbox: Outbox, villaId: number, now:
   for (const n of await tx.select().from(needs).where(and(eq(needs.villaId, villaId), eq(needs.status, "open"), gt(needs.endAt, now)))) {
     await tx.update(needs).set({ status: "cancelled" }).where(eq(needs.id, n.id));
     await releasePledges(tx, outbox, n.id, villaId, "The post was closed.", now);
+  }
+  for (const n of await tx.select().from(needs).where(and(eq(needs.targetVillaId, villaId), eq(needs.status, "open"), gt(needs.expiresAt, now)))) {
+    await tx.update(needs).set({ status: "declined" }).where(eq(needs.id, n.id));
+    await notifyVilla(tx, outbox, n.villaId, { type: "declined", title: `Villa ${await villaNumber(tx, villaId)} can't share this time`, body: `You asked about ${formatWindow(n.startAt, n.endAt, now)}. Have a look at the map for other spaces.`, link: "/parking" }, now);
   }
   await tx.update(requests).set({ status: "cancelled" }).where(and(eq(requests.villaId, villaId), eq(requests.status, "pending")));
   await tx.update(pledges).set({ status: "cancelled" }).where(and(eq(pledges.villaId, villaId), eq(pledges.status, "pending")));

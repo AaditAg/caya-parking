@@ -5,7 +5,9 @@ test("a) sign up, wait for approval, offer through the map, cross-phase request,
   await page.goto("/register");
   await page.getByLabel("Villa number").fill("12");
   await page.getByLabel("Your name").fill("Newcomer Twelve");
-  await page.getByLabel("Email").fill("new12@e2e.test");
+  await page.getByLabel("Email", { exact: true }).fill("new12@e2e.test");
+  await expect(page.getByLabel("Email me when any neighbour needs parking")).not.toBeChecked();
+  await page.getByLabel("Email me when any neighbour needs parking").check();
   await page.getByLabel("Mobile number").fill("050 999 1212");
   await page.getByLabel("Password").fill("a-long-password");
   await page.getByRole("button", { name: "Create my account" }).click();
@@ -187,4 +189,33 @@ test("d) switch between All, Caya and Caya II", async ({ browser }) => {
   await page.mouse.move(box.x + 90, box.y + 180, { steps: 5 });
   await page.mouse.up();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("e) ask one villa that hasn't offered anything, and choose which emails to get", async ({ browser }) => {
+  const [host, owner] = await Promise.all([login(browser, 50), login(browser, 55)]);
+  await findVilla(host, 56);
+  await expect(host.getByText("No one from this villa has joined yet")).toBeVisible();
+  await findVilla(host, 55);
+  await host.getByRole("button", { name: "Ask this villa" }).click();
+  await setWindow(host, at(5, 19), at(5, 23));
+  await host.getByLabel("Message (optional)").fill("Are you away?");
+  if (process.env.SHOTS) await host.screenshot({ path: `${process.env.SHOTS}/ask.png` });
+  await host.getByRole("button", { name: "Ask villa 55" }).click();
+  await expect(host.getByTestId("toast")).toContainText("We've asked villa 55");
+  await owner.goto("/parking");
+  await expect(owner.getByText("Villa 50 is asking to borrow 1 space")).toBeVisible();
+  if (process.env.SHOTS) await owner.screenshot({ path: `${process.env.SHOTS}/answer.png` });
+  await owner.getByRole("button", { name: "Approve villa 50" }).click();
+  await expect(owner.getByText("Booked with villa 50")).toBeVisible();
+  await host.goto("/parking");
+  await expect(host.getByText("Your guests park at villa 55")).toBeVisible();
+
+  await host.goto("/notifications");
+  const email = host.getByLabel("Email me about those posts too");
+  await expect(email).not.toBeChecked();
+  await email.click();
+  await expect(email).toBeChecked();
+  await host.reload();
+  await expect(email).toBeChecked();
+  if (process.env.SHOTS) { await host.screenshot({ path: `${process.env.SHOTS}/notes.png` }); const p = await (await browser.newContext()).newPage(); await p.goto("/register"); await p.screenshot({ path: `${process.env.SHOTS}/reg.png`, fullPage: true }); }
 });

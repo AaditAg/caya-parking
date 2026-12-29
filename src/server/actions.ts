@@ -65,9 +65,9 @@ export async function loginAction(input: { email: string; password: string }): P
     return undefined;
   });
 }
-export async function registerAction(input: { villa: number; name: string; email: string; mobile: string; password: string }): Promise<Result<void>> {
+export async function registerAction(input: { villa: number; name: string; email: string; mobile: string; password: string; emailNeeds: boolean }): Promise<Result<void>> {
   return run(async () => {
-    const data = parse(z.object({ villa: villaNumber, name, email, mobile, password }), input);
+    const data = parse(z.object({ villa: villaNumber, name, email, mobile, password, emailNeeds: z.boolean() }), input);
     setMailScheduler((job) => after(job));
     await accounts.register(getDb(), data, await clientIp());
   });
@@ -100,6 +100,9 @@ export async function changePasswordAction(input: { current: string; next: strin
 export async function muteNeedsAction(mute: boolean): Promise<Result<void>> {
   return signedIn(z.boolean(), mute, (a, d) => done(accounts.setMuteNeeds(getDb(), a, d)));
 }
+export async function emailNeedsAction(on: boolean): Promise<Result<void>> {
+  return signedIn(z.boolean(), on, (a, d) => done(accounts.setEmailNeeds(getDb(), a, d)));
+}
 
 // Parking
 const offerFields = { spaces, window, note: text(140) };
@@ -123,6 +126,12 @@ export async function cancelRequestAction(requestId: string) {
 }
 export async function createNeedAction(input: { spaces: number; window: parking.WindowInput; note: string }) {
   return signedIn(z.object({ spaces: z.number().int().min(1).max(20, "You can ask for up to 20 spaces."), window, note: text(200) }), input, (a, d) => parking.createNeed(getDb(), a, d));
+}
+export async function askVillaAction(input: { villaId: number; spaces: number; window: parking.WindowInput; note: string }) {
+  return signedIn(z.object({ villaId: z.number().int(), spaces, window, note: text(200) }), input, (a, d) => parking.askVilla(getDb(), a, d));
+}
+export async function answerAskAction(input: { id: string; accept: boolean }) {
+  return signedIn(z.object({ id, accept: z.boolean() }), input, (a, d) => parking.answerAsk(getDb(), a, d));
 }
 export async function closeNeedAction(needId: string) {
   return signedIn(id, needId, (a, d) => parking.closeNeed(getDb(), a, d));

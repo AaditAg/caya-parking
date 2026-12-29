@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { cancelRequestAction, closeNeedAction, decidePledgeAction, decideRequestAction, withdrawOfferAction, withdrawPledgeAction, type Result } from "@/server/actions";
+import { answerAskAction, cancelRequestAction, closeNeedAction, decidePledgeAction, decideRequestAction, withdrawOfferAction, withdrawPledgeAction, type Result } from "@/server/actions";
 import type { Dashboard } from "@/server/queries";
 import { spacesLabel } from "@/lib/labels";
 import { formatWindow, toDubaiInput } from "@/lib/time";
@@ -62,11 +62,12 @@ export function ParkingDashboard({ d, now, villa }: { d: Dashboard; now: number;
           {[
             ...d.incoming.map((r) => (
               <li key={r.id} className="card border-l-4 border-l-[#f2b43c]">
-                <p><strong>Villa {r.villa} would like {spacesLabel(r.spaces)}</strong><br />{when(r)}</p>
+                <p><strong>{r.ask ? `Villa ${r.villa} is asking to borrow ${spacesLabel(r.spaces)}` : `Villa ${r.villa} would like ${spacesLabel(r.spaces)}`}</strong><br />{when(r)}</p>
+                {r.ask && <p className="mt-1 text-sm">They asked only your villa. You don&apos;t need to have offered a space.</p>}
                 {r.message && <p className="mt-1 text-sm text-muted">“{r.message}”</p>}
                 <div className="mt-3 flex gap-2">
-                  <button type="button" className="btn-main flex-1" disabled={busy} aria-label={`Approve villa ${r.villa}`} onClick={() => act(() => decideRequestAction({ id: r.id, approve: true }), `Booked with villa ${r.villa}. You can now see each other's contact details.`)}>Approve</button>
-                  <button type="button" className="btn-quiet flex-1" disabled={busy} aria-label={`Decline villa ${r.villa}`} onClick={() => act(() => decideRequestAction({ id: r.id, approve: false }), `We've let villa ${r.villa} know.`)}>Decline</button>
+                  <button type="button" className="btn-main flex-1" disabled={busy} aria-label={`Approve villa ${r.villa}`} onClick={() => act<unknown>(() => (r.ask ? answerAskAction({ id: r.id, accept: true }) : decideRequestAction({ id: r.id, approve: true })), `Booked with villa ${r.villa}. You can now see each other's contact details.`)}>Approve</button>
+                  <button type="button" className="btn-quiet flex-1" disabled={busy} aria-label={`Decline villa ${r.villa}`} onClick={() => act<unknown>(() => (r.ask ? answerAskAction({ id: r.id, accept: false }) : decideRequestAction({ id: r.id, approve: false })), `We've let villa ${r.villa} know.`)}>Decline</button>
                 </div>
               </li>
             )),
@@ -119,7 +120,7 @@ export function ParkingDashboard({ d, now, villa }: { d: Dashboard; now: number;
           ...d.requests.filter((r) => r.status === "pending").map((r) => (
             <li key={r.id} className="card">
               <div className="flex items-start justify-between gap-3"><p><strong>{spacesLabel(r.spaces)} from villa {r.villa}</strong><br />{when(r)}</p><Tag status="pending" /></div>
-              <button type="button" className="btn-quiet mt-3" disabled={busy} onClick={() => act(() => cancelRequestAction(r.id), "Your request has been taken back.")}>Take back request</button>
+              <button type="button" className="btn-quiet mt-3" disabled={busy} onClick={() => act<unknown>(() => (r.ask ? closeNeedAction(r.id) : cancelRequestAction(r.id)), "Your request has been taken back.")}>Take back request</button>
             </li>
           )),
           ...d.pledges.filter((p) => p.status === "pending").map((p) => (

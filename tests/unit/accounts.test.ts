@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { passwordResets, users } from "@/db/schema";
 import { DAY } from "@/lib/time";
@@ -36,6 +37,7 @@ it("lets no one in until an admin approves them, for up to 4 residents a villa",
   await expect(enter(1)).rejects.toThrow("waiting for an admin");
   // The wrong password never reveals that a sign-up exists.
   await expect(enter(1, NOW, "wrong-password")).rejects.toThrow("don't match");
+  expect((await db.select().from(users).where(eq(users.email, "p1@test.example")))[0].emailNeeds).toBe(false);
   const [s] = (await getAdminData(db, admin)).signups;
   expect(s).toMatchObject({ villa: 5, name: "Person 1", residents: 0 });
   expect((await getAdminData(db, admin)).residents.map((r) => r.name)).toEqual(["Admin"]);

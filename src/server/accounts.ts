@@ -59,7 +59,7 @@ export async function login(db: DB, input: { email: string; password: string }, 
 export async function sessionActor(db: DB, token: string | undefined, now = Date.now()): Promise<Actor | null> {
   if (!token) return null;
   const [row] = await db
-    .select({ id: users.id, name: users.name, email: users.email, mobile: users.mobile, role: users.role, villaId: users.villaId, muteNeeds: users.muteNeeds })
+    .select({ id: users.id, name: users.name, email: users.email, mobile: users.mobile, role: users.role, villaId: users.villaId, muteNeeds: users.muteNeeds, emailNeeds: users.emailNeeds })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, sha(token)), gt(sessions.expiresAt, now), eq(users.active, true)));
@@ -76,7 +76,7 @@ export async function assertVillaHasRoom(tx: Tx, villaId: number) {
 /** Creates an account that can't do anything until an admin approves it. */
 export async function register(
   db: DB,
-  input: { villa: number; name: string; email: string; mobile: string; password: string },
+  input: { villa: number; name: string; email: string; mobile: string; password: string; emailNeeds?: boolean },
   ip: string,
   now = Date.now(),
 ) {
@@ -87,7 +87,7 @@ export async function register(
     if (!villa) throw new UserError(`There's no villa ${input.villa} in Caya or Caya II. Please check the number.`);
     const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, input.email));
     if (taken) throw new UserError("There's already an account with that email. Try logging in instead.");
-    await tx.insert(users).values({ id: newId(), villaId: villa.id, name: input.name, email: input.email, mobile: input.mobile, passwordHash, active: false, pending: true, createdAt: now });
+    await tx.insert(users).values({ id: newId(), villaId: villa.id, name: input.name, email: input.email, mobile: input.mobile, passwordHash, active: false, pending: true, emailNeeds: input.emailNeeds ?? false, createdAt: now });
     await notifyAdmins(tx, outbox, { type: "signup", title: `Someone from villa ${input.villa} would like to join`, body: "Check that they live there, then approve or decline them in Admin.", link: "/admin" }, now);
   });
 }
@@ -157,6 +157,8 @@ export const updateProfile = (db: DB, actor: Actor, input: { name: string; mobil
   db.update(users).set({ name: input.name, mobile: input.mobile }).where(eq(users.id, actor.id));
 
 export const setMuteNeeds = (db: DB, actor: Actor, mute: boolean) => db.update(users).set({ muteNeeds: mute }).where(eq(users.id, actor.id));
+
+export const setEmailNeeds = (db: DB, actor: Actor, on: boolean) => db.update(users).set({ emailNeeds: on }).where(eq(users.id, actor.id));
 
 /** Changing the password signs out every other device. */
 export async function changePassword(db: DB, actor: Actor, input: { current: string; next: string }, token: string) {

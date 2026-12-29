@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/db/client";
-import { bookings, notifications, offers, plates, pledges, requests, villas } from "@/db/schema";
+import { bookings, notifications, offers, plates, pledges, requests, users, villas } from "@/db/schema";
 import { seedVillas } from "@/db/setup";
 import { DAY, HOUR, toDubaiInput } from "@/lib/time";
+import { mutate, notifyCommunity, notifyVilla, type Outbox } from "@/server/core";
 import * as p from "@/server/parking";
 import { runMaintenance } from "@/server/maintenance";
 import { getBooking, getDashboard, getGuestView, getMapData } from "@/server/queries";
@@ -183,6 +184,71 @@ describe("privacy", () => {
     expect((await getBooking(db, a, booking!, later))!.plates).toEqual([]);
     await runMaintenance(db, later);
     expect(await db.select().from(plates)).toHaveLength(0);
+  });
+});
+
+describe("asking one villa", () => {
+  const askFor = (who: Awaited<ReturnType<typeof resident>>, villaId: number, spaces = 1, window = evening) => p.askVilla(db, who, { villaId, spaces, window, note: "Are you away?" }, NOW);
+  it("is seen only by that villa, and a yes books it", async () => {
+    const host = await resident(db, 20); const owner = await resident(db, 10); const other = await resident(db, 30);
+    await expect(askFor(host, 99)).rejects.toThrow("has joined yet");
+    await expect(askFor(host, 20)).rejects.toThrow("your own villa");
+    const id = await askFor(host, 10, 2);
+    await expect(askFor(host, 10)).rejects.toThrow("already waiting");
+    expect(JSON.stringify([await getMapData(db, other, NOW), await getDashboard(db, other, NOW)])).not.toContain(id);
+    expect(await db.select().from(notifications).where(eq(notifications.userId, other.id))).toHaveLength(0);
+    expect((await getMapData(db, owner, NOW)).needs).toHaveLength(0);
+    expect((await getMapData(db, host, NOW)).mine).toMatchObject([{ villaId: 10, kind: "pending", role: "host" }]);
+    expect((await getDashboard(db, owner, NOW)).incoming).toMatchObject([{ ask: true, villa: 20, spaces: 2 }]);
+    expect((await getDashboard(db, host, NOW)).requests).toMatchObject([{ ask: true, villa: 10, status: "pending" }]);
+    expect((await getDashboard(db, host, NOW)).needs).toHaveLength(0);
+    await expect(p.createPledge(db, other, { needId: id, spaces: 1 }, NOW)).rejects.toThrow("closed");
+    await expect(p.answerAsk(db, other, { id, accept: true }, NOW)).rejects.toThrow("couldn't find");
+    const booking = (await p.answerAsk(db, owner, { id, accept: true }, NOW))!;
+    expect(await getBooking(db, host, booking, NOW)).toMatchObject({ role: "host", spaces: 2, contact: { mobile: owner.mobile } });
+    await expect(p.answerAsk(db, owner, { id, accept: true }, NOW)).rejects.toThrow("already been answered");
+    await expect(offer(owner, 1)).rejects.toThrow("already offered or pledged");
+    await p.cancelBooking(db, host, { id: booking, reason: "Plans changed" }, NOW);
+    await offer(owner, 2);
+  });
+  it("never goes past 2 spaces, even with two yeses at once", async () => {
+    const owner = await resident(db, 10);
+    const ids = await Promise.all([20, 30, 40].map(async (n) => askFor(await resident(db, n), 10)));
+    const links = await Promise.all(ids.map(connect));
+    const results = await Promise.allSettled(ids.map((id, i) => p.answerAsk(links[i], owner, { id, accept: true }, NOW)));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+    expect(await db.select().from(bookings)).toHaveLength(2);
+  });
+  it("can be declined, taken back, or run out, and is limited to 5 at a time", async () => {
+    const host = await resident(db, 20); const owner = await resident(db, 10);
+    const first = await askFor(host, 10);
+    expect(await p.answerAsk(db, owner, { id: first, accept: false }, NOW)).toBeNull();
+    const second = await askFor(host, 10);
+    await p.closeNeed(db, host, second, NOW);
+    await expect(p.answerAsk(db, owner, { id: second, accept: true }, NOW)).rejects.toThrow("no longer need");
+    const third = await askFor(host, 10);
+    await expect(p.answerAsk(db, owner, { id: third, accept: true }, NOW + 7 * HOUR)).rejects.toThrow("expired");
+    expect((await getDashboard(db, host, NOW)).requests.map((r) => r.status).sort()).toEqual(["cancelled", "declined", "pending"]);
+    for (const n of [30, 40, 50, 60]) { await resident(db, n); await askFor(host, n); }
+    await resident(db, 70);
+    await expect(askFor(host, 70)).rejects.toThrow("already waiting for 5");
+  });
+});
+
+describe("emails", () => {
+  it("always go out for direct requests, and for open posts only to people who opted in", async () => {
+    const sent: Outbox = [];
+    const host = await resident(db, 20);
+    const keen = await resident(db, 10); const quiet = await resident(db, 30); const muted = await resident(db, 40);
+    await db.update(users).set({ emailNeeds: true }).where(inArray(users.id, [keen.id, muted.id, host.id]));
+    await db.update(users).set({ muteNeeds: true }).where(eq(users.id, muted.id));
+    await mutate(db, async (tx, outbox) => { await notifyCommunity(tx, outbox, 20, { type: "need", title: "Post", body: "Body", link: "/map" }, NOW); sent.push(...outbox.splice(0)); });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: "", bcc: [keen.email] });
+    expect(await db.select().from(notifications)).toHaveLength(2); // keen and quiet, in the app
+    await mutate(db, async (tx, outbox) => { await notifyVilla(tx, outbox, 30, { type: "request", title: "Ask", body: "Body", link: "/parking" }, NOW); sent.push(...outbox.splice(0)); });
+    expect(sent[1].to).toBe(quiet.email);
+    expect(host.villaId).toBe(20);
   });
 });
 

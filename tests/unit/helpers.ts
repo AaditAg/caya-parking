@@ -63,5 +63,5 @@ afterAll(async () => {
 export async function resident(db: DB, villa: number, name = `Resident ${villa}`): Promise<VillaActor> {
   const user = { id: randomUUID(), villaId: villa, name, email: `${name}-${villa}@test.example`.replace(/ /g, "").toLowerCase(), mobile: `+97150111${String(villa).padStart(4, "0")}`, passwordHash: "x", createdAt: NOW };
   await db.insert(users).values(user);
-  return { ...user, role: "resident", muteNeeds: false };
+  return { ...user, role: "resident", muteNeeds: false, emailNeeds: false };
 }

@@ -46,6 +46,8 @@ export const users = caya.table(
     /** Signed up but not yet approved by an admin. Always inactive, so every access check already refuses them. */
     pending: boolean("pending").notNull().default(false),
     muteNeeds: boolean("mute_needs").notNull().default(false),
+    /** Emails about open posts are opt-in. Anything sent to this villa directly is always emailed. */
+    emailNeeds: boolean("email_needs").notNull().default(false),
     createdAt: at("created_at").notNull(),
   },
   (t) => [index("users_villa").on(t.villaId), check("users_pending_inactive", sql`not (${t.pending} and ${t.active})`)],
@@ -123,10 +125,12 @@ export const needs = caya.table(
     endAt: at("end_at").notNull(),
     expiresAt: at("expires_at").notNull(),
     note: text("note").notNull().default(""),
-    status: text("status", { enum: ["open", "cancelled"] }).notNull().default("open"),
+    /** Set when one villa is asked privately. Null means the whole community can see the post. */
+    targetVillaId: integer("target_villa_id").references(() => villas.id),
+    status: text("status", { enum: ["open", "cancelled", "accepted", "declined"] }).notNull().default("open"),
     createdAt: at("created_at").notNull(),
   },
-  (t) => [index("needs_villa").on(t.villaId), index("needs_end").on(t.endAt), ...slotChecks("needs", t, 20)],
+  (t) => [index("needs_villa").on(t.villaId), index("needs_end").on(t.endAt), index("needs_target").on(t.targetVillaId), ...slotChecks("needs", t, 20)],
 ).enableRLS();
 
 export const pledges = caya.table(
