@@ -108,7 +108,7 @@ export async function requestReset(db: DB, email: string, ip: string, now = Date
   await mutate(db, async (tx, outbox) => {
     const [user] = await tx.select({ id: users.id }).from(users).where(and(eq(users.email, email), eq(users.active, true)));
     if (!user) return;
-    outbox.push({ to: email, subject: "Reset your Caya Parking password", text: "Use the link below to choose a new password. It works once, for one hour. If you didn't ask for this, you can ignore this email.", link: await newReset(tx, user.id, now) });
+    outbox.push({ to: email, subject: "Reset your Caya Parking password", text: "Choose a new password with the button below. The link works once, for one hour.\n\nIf you didn't ask for this, you can ignore this email.", link: await newReset(tx, user.id, now) });
   });
 }
 
