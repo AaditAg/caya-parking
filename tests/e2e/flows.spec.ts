@@ -1,0 +1,174 @@
+import { expect, test } from "@playwright/test";
+import { at, findVilla, login, mapReady, offerFromMap, setWindow } from "./helpers";
+
+test("a) sign up, wait for approval, offer through the map, cross-phase request, approve, contacts appear", async ({ browser, page }) => {
+  await page.goto("/register");
+  await page.getByLabel("Villa number").fill("12");
+  await page.getByLabel("Your name").fill("Newcomer Twelve");
+  await page.getByLabel("Email").fill("new12@e2e.test");
+  await page.getByLabel("Mobile number").fill("050 999 1212");
+  await page.getByLabel("Password").fill("a-long-password");
+  await page.getByRole("button", { name: "Create my account" }).click();
+  await expect(page.getByText("your sign-up has been sent")).toBeVisible();
+  const signIn = async () => {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("new12@e2e.test");
+    await page.getByLabel("Password").fill("a-long-password");
+    await page.getByRole("button", { name: "Log in" }).click();
+  };
+  await signIn();
+  await expect(page.getByText("waiting for an admin to approve it")).toBeVisible();
+  await page.goto("/map");
+  await expect(page).toHaveURL(/\/login$/);
+  const admin = await login(browser, 147);
+  await admin.goto("/admin");
+  await admin.getByRole("button", { name: /^Sign-ups/ }).click();
+  await admin.getByRole("button", { name: "Approve Newcomer Twelve" }).click();
+  await expect(admin.getByRole("button", { name: "Approve Newcomer Twelve" })).toHaveCount(0);
+  await signIn();
+  await mapReady(page);
+  // Tap my own villa on the map itself.
+  await page.locator('[data-villa][data-number="12"]').first().tap();
+  await expect(page.getByRole("heading", { name: "Villa 12, your villa" })).toBeVisible();
+  await page.getByRole("button", { name: "Offer a space" }).click();
+  await page.getByRole("button", { name: "Space 2" }).click();
+  await setWindow(page, at(3, 19), at(4, 1));
+  await page.getByRole("button", { name: "Offer 2 spaces" }).click();
+  await expect(page.getByTestId("toast")).toContainText("2 spaces now showing");
+
+  const guest = await login(browser, 200);
+  await findVilla(guest, 12);
+  await expect(guest.getByRole("heading", { name: "Villa 12" })).toBeVisible();
+  await guest.getByRole("button", { name: "Request a space" }).click();
+  await guest.getByRole("button", { name: "Send request" }).click();
+  await expect(guest.getByTestId("toast")).toContainText("Request sent");
+  expect(await guest.content()).not.toContain("Newcomer");
+
+  await page.goto("/parking");
+  await expect(page.getByText("Villa 200 would like 1 space")).toBeVisible();
+  expect(await page.content()).not.toMatch(/Neighbour 200|\+97150222/);
+  await page.getByRole("button", { name: "Approve villa 200" }).click();
+  await page.getByRole("region", { name: "Upcoming bookings" }).getByRole("link").click();
+  await expect(page.getByTestId("contact-name")).toHaveText("Neighbour 200");
+  await expect(page.getByTestId("contact-mobile")).toHaveText("+971502220200");
+
+  await guest.goto("/parking");
+  await guest.getByRole("region", { name: "Upcoming bookings" }).getByRole("link").click();
+  await expect(guest.getByTestId("contact-name")).toHaveText("Newcomer Twelve");
+  await expect(guest.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/971509991212");
+  await expect(guest.getByText("Caya gate (north)")).toBeVisible();
+  await guest.getByLabel("Car 1").fill("Dubai A 1");
+  await guest.getByRole("button", { name: "Save plates" }).click();
+  await expect(guest.getByText("Number plates saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("DUBAI A 1")).toBeVisible();
+  await guest.getByRole("link", { name: "Show the walk on the map" }).click();
+  await expect(guest.getByTestId("walk-route")).toBeVisible();
+
+  // Another resident cannot open the booking.
+  const other = await login(browser, 215);
+  await other.goto(page.url());
+  await expect(other.getByText("We can't find that page")).toBeVisible();
+
+  await guest.goBack();
+  await guest.getByRole("button", { name: "Cancel booking" }).click();
+  await guest.getByLabel("Reason").fill("Dinner moved to next week");
+  await guest.getByRole("dialog").getByRole("button", { name: "Cancel booking" }).click();
+  await expect(guest.getByText("Cancelled by your villa.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Dinner moved to next week")).toBeVisible();
+  await expect(page.getByTestId("contact-name")).toHaveCount(0);
+});
+
+test("b) a need for 3 spaces is filled by pledges from two villas", async ({ browser }) => {
+  const [host, one, two] = await Promise.all([login(browser, 30), login(browser, 105), login(browser, 230)]);
+  await host.getByRole("button", { name: "I need parking" }).click();
+  await host.getByRole("button", { name: "More" }).click();
+  await setWindow(host, at(5, 19), at(6, 1));
+  await host.getByRole("button", { name: "Show me what's free" }).click();
+  await host.getByRole("button", { name: "Post to everyone: I need 3 spaces" }).click();
+  await expect(host.getByTestId("toast")).toContainText("Posted");
+  const pledge = async (p: typeof one, spaces: number) => {
+    await p.goto("/notifications");
+    await p.getByRole("button", { name: /Villa 30 needs 3 spaces/ }).click();
+    await expect(p.getByText("This villa needs")).toBeVisible();
+    if (spaces === 2) await p.getByRole("button", { name: "More" }).click();
+    await p.getByRole("button", { name: "I can help" }).click();
+    await expect(p.getByTestId("toast")).toContainText("Thank you");
+  };
+  await Promise.all([pledge(one, 2), pledge(two, 1)]);
+  await host.goto("/parking");
+  await host.getByRole("button", { name: "Accept villa 105" }).click();
+  await expect(host.getByText("2 of 3 spaces filled")).toBeVisible();
+  await host.getByRole("button", { name: "Accept villa 230" }).click();
+  await expect(host.getByText("3 of 3 spaces filled")).toBeVisible();
+  await expect(host.getByText("All spaces are filled.")).toBeVisible();
+  await expect(host.getByRole("region", { name: "Upcoming bookings" }).getByRole("listitem")).toHaveCount(2);
+});
+
+test("c) choose several villas on the map and ask them all together", async ({ browser }) => {
+  const owners = await Promise.all([80, 90].map((v) => login(browser, v)));
+  await offerFromMap(owners[0], 2, at(7, 18), at(8, 2));
+  await offerFromMap(owners[1], 1, at(7, 18), at(8, 2));
+  const host = await login(browser, 71);
+  await host.getByRole("button", { name: "I need parking" }).click();
+  await host.getByRole("button", { name: "More" }).click();
+  await setWindow(host, at(7, 19), at(8, 1));
+  await host.getByRole("button", { name: "Show me what's free" }).click();
+  const list = host.getByRole("dialog").getByRole("listitem");
+  await expect(list).toHaveCount(2);
+  await expect(list.first()).toContainText("Villa 80"); // nearest first
+  for (const n of [80, 90]) {
+    const villa = host.locator(`svg.community-map g[role=button][data-number="${n}"]`);
+    // The camera starts on the closest one; search brings the other into view. Both are chosen by touch.
+    if (n === 90) await findVilla(host, n);
+    const box = (await villa.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await villa.tap();
+    await expect(villa).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(host.getByText("3 of 3 chosen")).toBeVisible();
+  await host.getByRole("button", { name: "Send 2 requests" }).click();
+  await expect(host.getByTestId("toast")).toContainText("2 requests sent");
+  for (const [i, spaces] of [[0, "2 spaces"], [1, "1 space"]] as const) {
+    await owners[i].goto("/parking");
+    await expect(owners[i].getByText(`Villa 71 would like ${spaces}`)).toBeVisible();
+  }
+});
+
+test("d) switch between All, Caya and Caya II", async ({ browser }) => {
+  const page = await login(browser, 62);
+  const map = page.locator("svg.community-map");
+  const inView = (n: number) => page.locator(`g[role=button][data-number="${n}"]`).evaluate((el) => {
+    const r = el.getBoundingClientRect(); const m = el.closest("svg")!.getBoundingClientRect();
+    return r.left + r.width / 2 > m.left && r.right - r.width / 2 < m.right && r.top + r.height / 2 > m.top && r.bottom - r.height / 2 < m.bottom;
+  });
+  // Opens on my own villa, close enough that every villa is a comfortable tap target.
+  expect(await inView(62)).toBe(true);
+  const smallest = await page.evaluate(() => Math.min(...[...document.querySelectorAll("g[data-number]")].map((g) => { const b = g.querySelector<SVGRectElement>("rect[fill=transparent]")!.getBBox(); const m = (g as SVGGElement).getScreenCTM()!; return Math.min(b.width, b.height) * Math.hypot(m.a, m.b); })));
+  expect(smallest).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(map).toHaveClass(/far/);
+  expect([await inView(105), await inView(230)]).toEqual([true, true]);
+  await page.getByRole("button", { name: "Caya II", exact: true }).click();
+  expect([await inView(148), await inView(193), await inView(230)]).toEqual([true, true, true]);
+  await page.getByRole("button", { name: "Caya", exact: true }).click();
+  expect([await inView(10), await inView(60), await inView(105)]).toEqual([true, true, true]);
+  await expect(page.getByRole("button", { name: "Caya", exact: true })).toHaveAttribute("aria-pressed", "true");
+  // Zoom, find my villa and arrow keys
+  await page.getByRole("button", { name: "Find my villa" }).click();
+  await expect(map).toHaveClass(/near/);
+  await page.locator("#villa-62").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#villa-61")).toBeFocused();
+  const before = Number(await map.getAttribute("data-zoom"));
+  await page.keyboard.press("+");
+  expect(Number(await map.getAttribute("data-zoom"))).toBeGreaterThan(before);
+  // Dragging pans and does not open a villa.
+  const box = (await map.boundingBox())!;
+  await page.mouse.move(box.x + 180, box.y + 250);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + 180, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

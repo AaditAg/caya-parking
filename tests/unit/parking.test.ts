@@ -1,0 +1,214 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+import type { DB } from "@/db/client";
+import { bookings, notifications, offers, plates, pledges, requests, villas } from "@/db/schema";
+import { seedVillas } from "@/db/setup";
+import { DAY, HOUR, toDubaiInput } from "@/lib/time";
+import * as p from "@/server/parking";
+import { runMaintenance } from "@/server/maintenance";
+import { getBooking, getDashboard, getMapData } from "@/server/queries";
+import { connect, NOW, on, resident, testDb } from "./helpers";
+
+let db: DB;
+beforeEach(async () => { db = await testDb(); });
+
+const evening = on("02T19:00", "03T01:00"); // crosses midnight
+const offer = (a: Awaited<ReturnType<typeof resident>>, spaces: number, window = evening) => p.createOffer(db, a, { spaces, window, note: "" }, NOW);
+const ask = async (a: Awaited<ReturnType<typeof resident>>, offerId: string, spaces: number, window = evening) => {
+  await p.requestSpaces(db, a, { items: [{ offerId, spaces }], window, message: "" }, NOW);
+  return (await db.select().from(requests).where(and(eq(requests.villaId, a.villaId), eq(requests.offerId, offerId), eq(requests.status, "pending"))))[0].id;
+};
+
+describe("villa capacity", () => {
+  it("never goes past 2 spaces across offers and pledges, including over midnight", async () => {
+    const a = await resident(db, 10); const host = await resident(db, 20);
+    await offer(a, 1);
+    const need = await p.createNeed(db, host, { spaces: 4, window: on("03T00:00", "03T03:00"), note: "" }, NOW);
+    await expect(p.createPledge(db, a, { needId: need, spaces: 2 }, NOW)).rejects.toThrow("only 1 space left");
+    await p.createPledge(db, a, { needId: need, spaces: 1 }, NOW);
+    await expect(offer(a, 1, on("03T00:30", "03T02:00"))).rejects.toThrow("already offered or pledged");
+    await offer(a, 2, on("03T03:00", "03T05:00")); // back to back
+  });
+  it("does not count a booking on top of its own offer", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 200);
+    const o = await offer(a, 1);
+    await p.decideRequest(db, a, { id: await ask(b, o, 1), approve: true }, NOW);
+    await offer(a, 1);
+    await expect(offer(a, 1)).rejects.toThrow();
+  });
+  it("frees pledged spaces once an unanswered pledge expires", async () => {
+    const a = await resident(db, 10); const host = await resident(db, 20);
+    const need = await p.createNeed(db, host, { spaces: 2, window: evening, note: "" }, NOW);
+    await p.createPledge(db, a, { needId: need, spaces: 2 }, NOW);
+    const later = NOW + 7 * HOUR + 60_000;
+    await p.createOffer(db, a, { spaces: 2, window: { start: "now", end: evening.end }, note: "" }, later);
+    const [pledge] = await db.select().from(pledges);
+    await expect(p.decidePledge(db, host, { id: pledge.id, accept: true }, later)).rejects.toThrow("expired");
+  });
+});
+
+describe("requests", () => {
+  it("does not reserve capacity while pending, and stops over-approval", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 20); const c = await resident(db, 30);
+    const o = await offer(a, 2);
+    const r1 = await ask(b, o, 2); const r2 = await ask(c, o, 1);
+    await p.decideRequest(db, a, { id: r1, approve: true }, NOW);
+    await expect(p.decideRequest(db, a, { id: r2, approve: true }, NOW)).rejects.toThrow("already promised");
+    // A back-to-back guest on the same offer is fine.
+    await offer(a, 2, on("04T10:00", "04T20:00"));
+  });
+  it("cannot double-book when approvals arrive at the same moment on separate connections", async () => {
+    const a = await resident(db, 10);
+    const o = await offer(a, 2);
+    const ids: string[] = [];
+    for (const villa of [20, 30, 40, 50, 60, 70]) ids.push(await ask(await resident(db, villa), o, 1));
+    const connections = await Promise.all(ids.map(connect));
+    const results = await Promise.allSettled(ids.map((id, i) => p.decideRequest(connections[i], a, { id, approve: true }, NOW)));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+    for (const r of results) if (r.status === "rejected") expect(String(r.reason.message)).toContain("already promised");
+    expect(await db.select().from(bookings)).toHaveLength(2);
+  });
+  it("cannot over-offer when two offers are saved at the same moment", async () => {
+    const a = await resident(db, 10);
+    const results = await Promise.allSettled((await Promise.all([connect(), connect(), connect()])).map((c) => p.createOffer(c, a, { spaces: 1, window: evening, note: "" }, NOW)));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+  });
+  it("sends several requests together or not at all", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 20); const host = await resident(db, 30);
+    const o1 = await offer(a, 1); const o2 = await offer(b, 1);
+    await expect(p.requestSpaces(db, host, { items: [{ offerId: o1, spaces: 1 }, { offerId: o2, spaces: 2 }], window: evening, message: "" }, NOW)).rejects.toThrow();
+    expect(await db.select().from(requests)).toHaveLength(0);
+    await p.requestSpaces(db, host, { items: [{ offerId: o1, spaces: 1 }, { offerId: o2, spaces: 1 }], window: evening, message: "" }, NOW);
+    expect(await db.select().from(requests)).toHaveLength(2);
+  });
+  it("blocks requests to your own villa, outside the offer, or already expired", async () => {
+    const a = await resident(db, 10); const flatmate = await resident(db, 10, "Second"); const b = await resident(db, 20);
+    const o = await offer(a, 2);
+    await expect(ask(flatmate, o, 1)).rejects.toThrow("your own villa");
+    await expect(ask(b, o, 1, on("02T18:00", "02T20:00"))).rejects.toThrow("isn't sharing for all");
+    const id = await ask(b, o, 1);
+    await expect(p.decideRequest(db, a, { id, approve: true }, NOW + 7 * HOUR)).rejects.toThrow("expired");
+  });
+  it("gives a request that starts now half an hour to be answered", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 20);
+    const o = await p.createOffer(db, a, { spaces: 1, window: { start: "now", end: evening.end }, note: "" }, NOW);
+    const id = await ask(b, o, 1, { start: "now", end: "2026-01-02T20:00" });
+    await p.decideRequest(db, a, { id, approve: true }, NOW + 10 * 60_000);
+  });
+});
+
+describe("time rules", () => {
+  const at = (start: string, end: string) => p.resolveWindow({ start, end }, NOW + 30_000);
+  it("checks start, end and length", () => {
+    expect(() => at("2026-01-02T13:00", "2026-01-02T13:00")).toThrow("after the start");
+    expect(() => at("2026-01-02T11:59", "2026-01-02T13:00")).toThrow("already passed");
+    expect(() => at("2026-01-02T13:00", "2026-01-04T13:01")).toThrow("48 hours");
+    expect(at("2026-01-02T13:00", "2026-01-04T13:00").endAt - at("2026-01-02T13:00", "2026-01-04T13:00").startAt).toBe(48 * HOUR);
+    expect(at("2026-01-02T12:00", "2026-01-02T13:00").startAt).toBe(NOW + 30_000);
+    expect(at("now", "2026-01-02T13:00").startAt).toBe(NOW + 30_000);
+  });
+});
+
+describe("needs and pledges", () => {
+  it("fills from several villas, never past the total, and releases the rest", async () => {
+    const host = await resident(db, 20);
+    const helpers = await Promise.all([10, 190, 30].map((n) => resident(db, n)));
+    const need = await p.createNeed(db, host, { spaces: 3, window: evening, note: "" }, NOW);
+    await expect(p.createPledge(db, host, { needId: need, spaces: 1 }, NOW)).rejects.toThrow("your own post");
+    for (const h of helpers) await p.createPledge(db, h, { needId: need, spaces: 2 }, NOW);
+    const saved = await db.select().from(pledges);
+    const rows = helpers.map((h) => saved.find((x) => x.villaId === h.villaId)!);
+    await p.decidePledge(db, host, { id: rows[0].id, accept: true }, NOW);
+    await expect(p.decidePledge(db, host, { id: rows[1].id, accept: true }, NOW)).rejects.toThrow("go over");
+    await p.withdrawPledge(db, helpers[1], rows[1].id, NOW);
+    await p.createPledge(db, helpers[1], { needId: need, spaces: 1 }, NOW);
+    const again = (await db.select().from(pledges)).find((x) => x.villaId === 190 && x.status === "pending")!;
+    const booking = await p.decidePledge(db, host, { id: again.id, accept: true }, NOW);
+    expect((await db.select().from(pledges).where(eq(pledges.id, rows[2].id)))[0].status).toBe("declined");
+    await offer(helpers[2], 2); // released
+    // Cancelling re-opens the gap.
+    await p.cancelBooking(db, helpers[1], { id: booking!, reason: "Plans changed" }, NOW);
+    expect((await getDashboard(db, host, NOW)).needs[0]).toMatchObject({ filled: 2, spaces: 3 });
+    await offer(helpers[1], 2);
+  });
+});
+
+describe("changing your mind", () => {
+  it("protects approved bookings when an offer is edited", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 20);
+    const o = await offer(a, 2);
+    await p.decideRequest(db, a, { id: await ask(b, o, 2, on("02T20:00", "02T23:00")), approve: true }, NOW);
+    const edit = (spaces: number, window: typeof evening) => p.updateOffer(db, a, { id: o, spaces, window, note: "" }, NOW);
+    await expect(edit(1, evening)).rejects.toThrow("break a booking");
+    await expect(edit(2, on("02T21:00", "03T01:00"))).rejects.toThrow("break a booking");
+    await edit(2, on("02T20:00", "02T23:00"));
+  });
+  it("asks before withdrawing an offer with bookings, then cancels and tells the host", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 20);
+    const o = await offer(a, 2);
+    const booking = await p.decideRequest(db, a, { id: await ask(b, o, 1), approve: true }, NOW);
+    await expect(p.withdrawOffer(db, a, { id: o, confirm: false }, NOW)).rejects.toMatchObject({ code: "CONFIRM" });
+    await p.withdrawOffer(db, a, { id: o, confirm: true }, NOW);
+    expect((await getBooking(db, b, booking!, NOW))!.status).toBe("cancelled");
+    expect((await db.select().from(notifications).where(eq(notifications.userId, b.id))).map((n) => n.type)).toContain("cancelled");
+    await offer(a, 2);
+  });
+  it("puts cancelled spaces back on the map", async () => {
+    const a = await resident(db, 10); const b = await resident(db, 20); const c = await resident(db, 30);
+    const o = await offer(a, 1);
+    const booking = await p.decideRequest(db, a, { id: await ask(b, o, 1), approve: true }, NOW);
+    expect((await getMapData(db, c, NOW)).offers).toHaveLength(0);
+    await p.cancelBooking(db, b, { id: booking!, reason: "Party is off" }, NOW);
+    expect((await getMapData(db, c, NOW)).offers).toHaveLength(1);
+  });
+});
+
+describe("privacy", () => {
+  it("never puts names, mobiles or plates in map or dashboard data, and shares them only with the two villas", async () => {
+    const a = await resident(db, 10, "Secret Owner"); const b = await resident(db, 200, "Secret Host"); const c = await resident(db, 30, "Nosy");
+    const o = await offer(a, 2);
+    const id = await ask(b, o, 1);
+    const leaks = async () => JSON.stringify([await getMapData(db, c, NOW), await getDashboard(db, c, NOW), await getMapData(db, a, NOW), await getDashboard(db, a, NOW), await db.select().from(notifications)]);
+    expect(await leaks()).not.toMatch(/Secret|\+97150/);
+    const booking = await p.decideRequest(db, a, { id, approve: true }, NOW);
+    await p.setPlates(db, b, { bookingId: booking!, plates: ["A 12345"] }, NOW);
+    expect(await leaks()).not.toMatch(/Secret|\+97150|12345/);
+    expect(await getBooking(db, c, booking!, NOW)).toBeNull();
+    expect(await getBooking(db, a, booking!, NOW)).toMatchObject({ contact: { name: "Secret Host" }, plates: ["A 12345"] });
+    expect(await getBooking(db, b, booking!, NOW)).toMatchObject({ contact: { name: "Secret Owner", mobile: a.mobile } });
+    await expect(p.setPlates(db, a, { bookingId: booking!, plates: ["B 1"] }, NOW)).rejects.toThrow("Only the host");
+    await expect(p.cancelBooking(db, c, { id: booking!, reason: "mischief" }, NOW)).rejects.toThrow("couldn't find");
+    // Seven days after the end, plates are hidden and then deleted.
+    const later = NOW + 13 * HOUR + 7 * DAY + 60_000;
+    expect((await getBooking(db, a, booking!, later))!.plates).toEqual([]);
+    await runMaintenance(db, later);
+    expect(await db.select().from(plates)).toHaveLength(0);
+  });
+});
+
+describe("database safeguards", () => {
+  it("has row level security on every table, and no policies that open one up", async () => {
+    const tables = await db.execute(sql`select relname, relrowsecurity from pg_class where relnamespace = 'caya'::regnamespace and relkind = 'r'`) as unknown as { rows?: { relrowsecurity: boolean }[] } & { relrowsecurity: boolean }[];
+    const rows = tables.rows ?? [...tables];
+    expect(rows).toHaveLength(13);
+    expect(rows.every((r) => r.relrowsecurity)).toBe(true);
+    const policies = await db.execute(sql`select * from pg_policies where schemaname = 'caya'`) as unknown as { rows?: unknown[] } & unknown[];
+    expect(policies.rows ?? [...policies]).toHaveLength(0);
+  });
+  it("refuses impossible rows even if the app's own checks were skipped", async () => {
+    const a = await resident(db, 10);
+    const id = await offer(a, 1);
+    await expect(db.update(offers).set({ spaces: 3 }).where(eq(offers.id, id))).rejects.toThrow();
+    await expect(db.update(offers).set({ endAt: 0 }).where(eq(offers.id, id))).rejects.toThrow();
+  });
+});
+
+describe("villa seed", () => {
+  it("keeps admin corrections when run again", async () => {
+    await db.update(villas).set({ number: 900, x: 5 }).where(eq(villas.id, 7));
+    expect(await seedVillas(db)).toBe(0);
+    expect((await db.select().from(villas).where(eq(villas.id, 7)))[0]).toMatchObject({ number: 900, x: 5 });
+    expect(await db.select().from(villas)).toHaveLength(247);
+  });
+  it("uses Dubai time for inputs", () => expect(toDubaiInput(NOW)).toBe("2026-01-02T12:00"));
+});

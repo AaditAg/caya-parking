@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-sand: #f5efe3;
+  --color-paper: #fffdf8;
+  --color-line: #ddd2bc;
+  --color-ink: #26332b;
+  --color-muted: #59645a;
+  --color-green: #1f5b42;
+  --color-green-dark: #174532;
+  --color-green-soft: #e2eedf;
+  --color-amber-soft: #fbecc9;
+  --color-blue-soft: #dfe9f8;
+  --color-clay: #7a3416;
+  --color-clay-soft: #f7e3d8;
+  --color-danger: #9b2c1f;
+}
+
+html { background: var(--color-sand); color: var(--color-ink); }
+body { font-family: var(--font-sans); -webkit-text-size-adjust: 100%; }
+button, [role="button"], summary { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid #2563b8; outline-offset: 2px; }
+h1, h2, h3 { text-wrap: balance; }
+
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-[15px] font-semibold disabled:opacity-60;
+}
+
+@layer components {
+  .btn-main { @apply btn bg-green text-white hover:bg-green-dark; }
+  .btn-quiet { @apply btn border border-line bg-paper text-ink hover:bg-sand; }
+  .btn-danger { @apply btn border border-danger bg-paper text-danger hover:bg-clay-soft; }
+  .field { @apply block min-h-11 w-full min-w-0 rounded-xl border border-[#8d8570] bg-white px-3 py-2 text-base text-ink; }
+  .label { @apply mb-1 block text-sm font-semibold; }
+  .card { @apply rounded-2xl border border-line bg-paper p-4; }
+  .chip { @apply inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-paper px-3.5 text-sm font-semibold whitespace-nowrap aria-pressed:border-green aria-pressed:bg-green aria-pressed:text-white; }
+  .tag { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .map-button { @apply grid size-11 place-items-center border-r border-line text-ink last:border-0 hover:bg-sand md:border-r-0 md:border-b; }
+  .link { @apply font-semibold text-green underline underline-offset-2; }
+}
+
+/* Map */
+.community-map text { font-family: var(--font-sans); pointer-events: none; }
+.villa, .badge, .pin, .home-pin { cursor: pointer; outline: none; }
+.villa { transition: opacity 0.25s; }
+.villa.dim, .pin.dim { opacity: 0.28; }
+.outline-mine { stroke: #1f5b42; stroke-width: 2.5; }
+.outline-suitable { stroke: #23874f; stroke-width: 3; }
+.outline-selected { stroke: #2563b8; stroke-width: 4; }
+.focus-ring { stroke: transparent; stroke-width: 3; }
+.villa:focus-visible .focus-ring { stroke: #111; }
+.badge:focus-visible circle:first-child { stroke: #111; stroke-width: 3; }
+.villa:hover .plot { fill: #fbf4e4; }
+.bay rect { transition: fill 0.3s; }
+.far .detail, .far .map-places { display: none; }
+.badge, .pin { animation: appear 0.25s ease-out; }
+.walk-route { animation: walk 1.2s linear infinite; }
+.sheet { animation: rise 0.22s ease-out; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes walk { to { stroke-dashoffset: -18; } }
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+.slider { appearance: none; width: 100%; height: 44px; background: transparent; }
+.slider::-webkit-slider-runnable-track { height: 8px; border-radius: 9px; background: linear-gradient(90deg, #cfd8cc, #f0dfb4 35%, #f3cf94 70%, #8b9bb0); }
+.slider::-moz-range-track { height: 8px; border-radius: 9px; background: linear-gradient(90deg, #cfd8cc, #f0dfb4 35%, #f3cf94 70%, #8b9bb0); }
+.slider::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: #1f5b42; border: 3px solid #fff; box-shadow: 0 1px 4px #0005; }
+.slider::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #1f5b42; border: 3px solid #fff; box-shadow: 0 1px 4px #0005; }
+dialog::backdrop { background: #26332b88; }

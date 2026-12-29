@@ -1,0 +1,1 @@
+DROP TABLE "caya"."invites" CASCADE;
