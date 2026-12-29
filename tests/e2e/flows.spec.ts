@@ -65,16 +65,32 @@ test("a) sign up, wait for approval, offer through the map, cross-phase request,
   await guest.getByRole("link", { name: "Show the walk on the map" }).click();
   await expect(guest.getByTestId("walk-route")).toBeVisible();
 
+  // The host sends directions to people without an account.
+  await guest.goBack();
+  await guest.getByRole("button", { name: "Create guest link" }).click();
+  const link = (await guest.getByRole("link", { name: "See what guests see" }).getAttribute("href"))!;
+  const friend = await (await browser.newContext()).newPage();
+  await friend.goto(link);
+  await expect(friend.getByRole("heading", { name: "Park at villa 12" })).toBeVisible();
+  await expect(friend.getByRole("img", { name: /Walk from villa 12 to villa 200/ })).toBeVisible();
+  await expect(friend.getByRole("img", { name: /Drive from the Caya gate \(north\) to villa 12/ })).toBeVisible();
+  expect(await friend.content()).not.toMatch(/Newcomer|Neighbour|97150|DUBAI A 1/);
+  expect(await friend.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.SHOTS) await friend.screenshot({ path: `${process.env.SHOTS}/guest.png`, fullPage: true });
+  if (process.env.SHOTS) await guest.getByRole("region", { name: "Share with guests" }).screenshot({ path: `${process.env.SHOTS}/card.png` });
+
   // Another resident cannot open the booking.
   const other = await login(browser, 215);
   await other.goto(page.url());
   await expect(other.getByText("We can't find that page")).toBeVisible();
 
-  await guest.goBack();
   await guest.getByRole("button", { name: "Cancel booking" }).click();
   await guest.getByLabel("Reason").fill("Dinner moved to next week");
   await guest.getByRole("dialog").getByRole("button", { name: "Cancel booking" }).click();
   await expect(guest.getByText("Cancelled by your villa.")).toBeVisible();
+  await friend.reload();
+  await expect(friend.getByText("This link no longer works")).toBeVisible();
+  expect(await friend.content()).not.toMatch(/villa 12|villa 200/);
   await page.reload();
   await expect(page.getByText("Dinner moved to next week")).toBeVisible();
   await expect(page.getByTestId("contact-name")).toHaveCount(0);

@@ -3,7 +3,7 @@ import type { DB } from "@/db/client";
 import { bookings, needs, notifications, offers, plates, pledges, requests, users, villas } from "@/db/schema";
 import { freeSegments, type Slot } from "@/lib/capacity";
 import { nearestGate, type GateId } from "@/lib/graph";
-import { DAY } from "@/lib/time";
+import { DAY, GUEST_LINK_GRACE } from "@/lib/time";
 import { requireVilla, villaNumbers, type Actor } from "./core";
 import { PLATE_RETENTION } from "./maintenance";
 
@@ -112,9 +112,31 @@ export async function getBooking(db: DB, actor: Actor, id: string, now = Date.no
     id: b.id, role, spaces: b.spaces, startAt: b.startAt, endAt: b.endAt, status: b.status, ended: b.endAt <= now,
     cancelReason: b.cancelReason, cancelledByMe: b.cancelledByVillaId === actor.villaId,
     owner: place(owner), host: place(host), gate, contact: contact ?? null, plates: cars.map((c) => c.plate), note: offer?.note ?? "",
+    guestToken: role === "host" && confirmed && b.endAt > now ? b.guestToken : null,
   };
 }
 export type BookingDetail = NonNullable<Awaited<ReturnType<typeof getBooking>>>;
+
+/**
+ * For guests, who have no account: anyone with the link sees this and nothing else. No names, contact details,
+ * plates or ids, and the other villas are plain shapes without numbers.
+ */
+export async function getGuestView(db: DB, token: string, now = Date.now()) {
+  const [b] = await db.select().from(bookings).where(and(eq(bookings.guestToken, token), eq(bookings.status, "confirmed"), gt(bookings.endAt, now - GUEST_LINK_GRACE)));
+  if (!b) return null;
+  const [all, [offer]] = await Promise.all([
+    db.select().from(villas),
+    b.requestId ? db.select({ note: offers.note }).from(offers).innerJoin(requests, eq(requests.offerId, offers.id)).where(eq(requests.id, b.requestId)) : [],
+  ]);
+  const shape = (v: (typeof all)[number]) => ({ x: v.x, y: v.y, rotation: v.rotation, frontage: v.frontage, rear: v.rear, depth: v.depth });
+  const place = (id: number) => { const v = all.find((x) => x.id === id)!; return { ...shape(v), number: v.number, phase: v.phase }; };
+  const owner = all.find((v) => v.id === b.ownerVillaId)!;
+  return {
+    parking: place(b.ownerVillaId), destination: place(b.hostVillaId), gate: (owner.gate ?? nearestGate(owner)) as GateId,
+    others: all.filter((v) => v.id !== b.ownerVillaId && v.id !== b.hostVillaId).map(shape),
+    spaces: b.spaces, startAt: b.startAt, endAt: b.endAt, note: offer?.note ?? "",
+  };
+}
 
 export const listNotifications = (db: DB, actor: Actor) =>
   db.select({ id: notifications.id, type: notifications.type, title: notifications.title, body: notifications.body, link: notifications.link, readAt: notifications.readAt, createdAt: notifications.createdAt })

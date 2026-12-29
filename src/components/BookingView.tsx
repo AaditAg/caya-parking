@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { cancelBookingAction, reportProblemAction, setPlatesAction } from "@/server/actions";
+import { cancelBookingAction, guestLinkAction, reportProblemAction, setPlatesAction } from "@/server/actions";
 import type { BookingDetail } from "@/server/queries";
 import { PHASE_NAMES, REPORT_CATEGORIES, spacesLabel, type ReportCategory } from "@/lib/labels";
 import { formatWindow } from "@/lib/time";
@@ -47,6 +47,8 @@ export function BookingView({ b, now, walk, gateName }: { b: BookingDetail; now:
           <Link className="btn-quiet w-full" href={`/map?booking=${b.id}`}>Show the walk on the map</Link>
         </section>
       )}
+      {b.role === "host" && live && <GuestLink b={b} now={now} />}
+      {b.role === "owner" && live && <p className="text-sm text-muted">Villa {other.number} can send guests a link with directions. It shows your villa number, your note and the booking times, but not your name or mobile number.</p>}
       {b.role === "host" && live && <Plates key={b.plates.join()} b={b} onDone={() => done("Number plates saved.")} />}
       {b.role === "owner" && b.plates.length > 0 && <section className="card" aria-label="Guest cars"><h2 className="font-bold">Guest cars</h2><ul className="mt-1">{b.plates.map((p) => <li key={p} className="font-mono text-lg">{p}</li>)}</ul></section>}
       {b.role === "host" && live && <p className="text-sm text-muted">You&apos;re responsible for your guests&apos; cars. Please make sure they leave on time.</p>}
@@ -57,6 +59,41 @@ export function BookingView({ b, now, walk, gateName }: { b: BookingDetail; now:
       {dialog === "cancel" && <CancelDialog b={b} villa={other.number} onClose={() => setDialog(null)} onDone={() => done("The booking is cancelled and your neighbour has been told.")} />}
       {dialog === "report" && <ReportDialog id={b.id} onClose={() => setDialog(null)} onDone={() => done("Thank you. An admin will take a look.")} />}
     </div>
+  );
+}
+
+function GuestLink({ b, now }: { b: BookingDetail; now: number }) {
+  const router = useRouter();
+  const { busy, error, run, setError } = useAction();
+  const [copied, setCopied] = useState(false);
+  const set = (on: boolean) => { setCopied(false); void run(() => guestLinkAction({ bookingId: b.id, on }), () => router.refresh()); };
+  const url = () => `${window.location.origin}/guest/${b.guestToken}`;
+  const message = () => `Parking for your visit: villa ${b.owner.number}, ${formatWindow(b.startAt, b.endAt, now)}. Here's where to park and how to walk to us at villa ${b.host.number}:`;
+  const copy = () => navigator.clipboard.writeText(url()).then(() => setCopied(true), () => setError("We couldn't copy the link. Open it and copy the address instead."));
+  const share = () => {
+    if (!navigator.share) return void copy();
+    // Closing the share sheet without choosing anything is not a problem.
+    navigator.share({ title: "Parking for your visit", text: message(), url: url() }).catch((e: Error) => { if (e.name !== "AbortError") void copy(); });
+  };
+  return (
+    <section id="guests" className="card scroll-mt-20 space-y-3" aria-label="Share with guests">
+      <h2 className="font-bold">Share with your guests</h2>
+      <p>Send a link that shows where to park and the walk to your villa. Guests don&apos;t need an account.</p>
+      {b.guestToken ? (
+        <>
+          <div className="flex gap-2">
+            <button type="button" className="btn-main flex-1" onClick={share}>{copied ? "Link copied" : "Share link"}</button>
+            <button type="button" className="btn-quiet flex-1" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(`${message()} ${url()}`)}`, "_blank", "noreferrer")}><IconChat /> WhatsApp</button>
+          </div>
+          <div className="flex flex-wrap justify-between gap-x-4">
+            <a className="link inline-flex min-h-11 items-center" href={`/guest/${b.guestToken}`} target="_blank" rel="noreferrer">See what guests see</a>
+            <button type="button" className="link min-h-11" disabled={busy} onClick={() => set(false)}>Turn off link</button>
+          </div>
+        </>
+      ) : <button type="button" className="btn-main w-full" disabled={busy} onClick={() => set(true)}>{busy ? "Creating…" : "Create guest link"}</button>}
+      <ErrorNote>{error}</ErrorNote>
+      <p className="text-sm text-muted">Anyone with the link can see both villa numbers, the booking times and the owner&apos;s note, but no names or mobile numbers. It stops working 3 hours after the booking ends, or straight away if the booking is cancelled.</p>
+    </section>
   );
 }
 

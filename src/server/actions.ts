@@ -143,6 +143,9 @@ export async function setPlatesAction(input: { bookingId: string; plates: string
   const plate = z.string().trim().toUpperCase().regex(/^[A-Z0-9 -]{2,15}$/, "Number plates can use letters, numbers and spaces.");
   return signedIn(z.object({ bookingId: id, plates: z.array(plate).max(2) }), input, (a, d) => parking.setPlates(getDb(), a, d));
 }
+export async function guestLinkAction(input: { bookingId: string; on: boolean }) {
+  return signedIn(z.object({ bookingId: id, on: z.boolean() }), input, (a, d) => parking.setGuestLink(getDb(), a, d));
+}
 export async function reportProblemAction(input: { bookingId: string; category: ReportCategory; details: string }) {
   const category = z.enum(REPORT_CATEGORIES);
   return signedIn(z.object({ bookingId: id, category, details: text(1000).min(5, "Please tell us a little about what happened.") }), input, (a, d) => parking.reportProblem(getDb(), a, d));

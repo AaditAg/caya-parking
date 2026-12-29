@@ -163,6 +163,8 @@ export const bookings = caya.table(
     status: text("status", { enum: ["confirmed", "cancelled"] }).notNull().default("confirmed"),
     cancelledByVillaId: integer("cancelled_by_villa_id"),
     cancelReason: text("cancel_reason"),
+    /** Opens the view-only directions page for guests. Null until the host makes a link, and again once it ends. */
+    guestToken: text("guest_token").unique(),
     createdAt: at("created_at").notNull(),
   },
   (t) => [

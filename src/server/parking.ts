@@ -3,7 +3,7 @@ import type { DB, Reader, Tx } from "@/db/client";
 import { bookings, needs, offers, plates, pledges, reports, requests } from "@/db/schema";
 import { contains, fits, overlaps, peakUsage, VILLA_SPACES, type Slot, type Window } from "@/lib/capacity";
 import { formatWindow, fromDubaiInput, MAX_DURATION, MINUTE, NOW_GRACE, toDubaiInput } from "@/lib/time";
-import { mutate, newId, notifyCommunity, notifyVilla, plural, requireVilla, UserError, villaNumber, type Actor, type Outbox } from "./core";
+import { mutate, newId, newToken, notifyCommunity, notifyVilla, plural, requireVilla, UserError, villaNumber, type Actor, type Outbox } from "./core";
 
 /** Dubai wall-clock strings from the form. "now" is resolved here, on the server's clock. */
 export interface WindowInput { start: string; end: string }
@@ -93,7 +93,7 @@ export async function updateOffer(db: DB, user: Actor, input: { id: string; spac
 }
 
 async function cancelRow(tx: Tx, outbox: Outbox, b: typeof bookings.$inferSelect, byVillaId: number, reason: string, now: number) {
-  await tx.update(bookings).set({ status: "cancelled", cancelledByVillaId: byVillaId, cancelReason: reason }).where(eq(bookings.id, b.id));
+  await tx.update(bookings).set({ status: "cancelled", cancelledByVillaId: byVillaId, cancelReason: reason, guestToken: null }).where(eq(bookings.id, b.id));
   if (b.requestId) await tx.update(requests).set({ status: "cancelled" }).where(eq(requests.id, b.requestId));
   if (b.pledgeId) await tx.update(pledges).set({ status: "cancelled" }).where(eq(pledges.id, b.pledgeId));
   await tx.delete(plates).where(eq(plates.bookingId, b.id));
@@ -297,6 +297,18 @@ export async function setPlates(db: DB, user: Actor, input: { bookingId: string;
     if (input.plates.length > b.spaces) throw new UserError(`This booking is for ${plural(b.spaces)}, so you can add up to ${plural(b.spaces, "plate")}.`);
     await tx.delete(plates).where(eq(plates.bookingId, b.id));
     if (input.plates.length) await tx.insert(plates).values(input.plates.map((plate) => ({ id: newId(), bookingId: b.id, plate })));
+  });
+}
+
+/** Turns the guest directions link on or off. Turning it on again makes a new link, so an old one never comes back. */
+export async function setGuestLink(db: DB, user: Actor, input: { bookingId: string; on: boolean }, now = Date.now()) {
+  const actor = requireVilla(user);
+  await mutate(db, async (tx) => {
+    const b = await liveBooking(tx, actor.villaId, input.bookingId);
+    if (b.hostVillaId !== actor.villaId) throw new UserError("Only the host can share directions with guests.");
+    if (b.status !== "confirmed" || b.endAt <= now) throw new UserError("This booking is over, so there's nothing to share.");
+    if (input.on === (b.guestToken !== null)) return;
+    await tx.update(bookings).set({ guestToken: input.on ? newToken() : null }).where(eq(bookings.id, b.id));
   });
 }
 

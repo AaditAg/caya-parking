@@ -23,9 +23,10 @@ export default function Page() {
         <List>
           <li><strong>Approved residents</strong> see villa numbers with free spaces, parking posts and their notes. They don&apos;t see names, mobile numbers or number plates.</li>
           <li><strong>The two villas in a confirmed booking</strong> see each other&apos;s name and mobile number, and the guests&apos; number plates. This stops if the booking is cancelled.</li>
+          <li><strong>Guests</strong> can be sent a link by the host. Anyone with it sees the two villa numbers, the booking times, the owner&apos;s parking note and a map. It shows no names, mobile numbers or number plates, and stops working 3 hours after the booking ends.</li>
           <li><strong>Admins</strong> see residents&apos; names, emails and villas, the mobile numbers of people waiting for approval, and problem reports. The people who run the website can also reach the database.</li>
           <li><strong>Our hosting companies</strong> store and process the data for us: Supabase holds the database in Ireland and Vercel runs the website. An email company delivers our emails.</li>
-          <li><strong>Visitors who aren&apos;t logged in</strong> see no resident or villa details.</li>
+          <li><strong>Other visitors who aren&apos;t logged in</strong> see no resident or villa details.</li>
         </List>
       </Section>
       <Section title="How long we keep it">

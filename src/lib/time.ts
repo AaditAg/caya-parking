@@ -7,6 +7,9 @@ export const MAX_DURATION = 48 * HOUR;
 /** A request or pledge that starts "now" would expire instantly, so the owner gets this long to answer. */
 export const NOW_GRACE = 30 * MINUTE;
 
+/** Guests can still open their directions for a while after a booking ends, to walk back to the car. */
+export const GUEST_LINK_GRACE = 3 * HOUR;
+
 const TZ = "Asia/Dubai";
 
 /** "2026-01-31T19:00" in Dubai → UTC ms. */

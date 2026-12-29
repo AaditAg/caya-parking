@@ -26,6 +26,7 @@ export function VillaPanel(p: Props) {
   const need = data.needs.find((n) => n.villaId === villa.id);
   const records = data.mine.filter((m) => m.villaId === villa.id);
   const booked = records.filter((m) => m.kind === "booked");
+  const guestBooking = booked.find((m) => m.role === "host");
   const [offering, setOffering] = useState(p.startOffer);
   return (
     <div className="space-y-4">
@@ -45,6 +46,7 @@ export function VillaPanel(p: Props) {
         </ul>
       )}
       {!mine && booked.length > 0 && <button type="button" className="btn-quiet w-full" onClick={() => p.onRoute(villa.id)}><IconWalk /> Show the walk</button>}
+      {!mine && guestBooking && <Link className="btn-quiet w-full" href={`/bookings/${guestBooking.id}#guests`}>Share directions with guests</Link>}
       {mine ? (
         offering ? <OfferForm now={now} onDone={p.onDone} /> : (
           <>

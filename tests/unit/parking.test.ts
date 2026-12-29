@@ -6,7 +6,7 @@ import { seedVillas } from "@/db/setup";
 import { DAY, HOUR, toDubaiInput } from "@/lib/time";
 import * as p from "@/server/parking";
 import { runMaintenance } from "@/server/maintenance";
-import { getBooking, getDashboard, getMapData } from "@/server/queries";
+import { getBooking, getDashboard, getGuestView, getMapData } from "@/server/queries";
 import { connect, NOW, on, resident, testDb } from "./helpers";
 
 let db: DB;
@@ -183,6 +183,44 @@ describe("privacy", () => {
     expect((await getBooking(db, a, booking!, later))!.plates).toEqual([]);
     await runMaintenance(db, later);
     expect(await db.select().from(plates)).toHaveLength(0);
+  });
+});
+
+describe("guest links", () => {
+  it("lets only the host share, shows no personal details, and stops when it should", async () => {
+    const a = await resident(db, 10, "Secret Owner"); const b = await resident(db, 200, "Secret Host"); const c = await resident(db, 30);
+    const o = await p.createOffer(db, a, { spaces: 1, window: evening, note: "Left side, please" }, NOW);
+    const id = (await p.decideRequest(db, a, { id: await ask(b, o, 1), approve: true }, NOW))!;
+    await p.setPlates(db, b, { bookingId: id, plates: ["A 12345"] }, NOW);
+    const token = async (who = b) => (await getBooking(db, who, id, NOW))!.guestToken;
+    const turn = (who: typeof a, on: boolean, now = NOW) => p.setGuestLink(db, who, { bookingId: id, on }, now);
+    await expect(turn(a, true)).rejects.toThrow("Only the host");
+    await expect(turn(c, true)).rejects.toThrow("couldn't find");
+    expect(await token()).toBeNull();
+    await turn(b, true);
+    const first = (await token())!;
+    expect(await token(a)).toBeNull();
+    const view = (await getGuestView(db, first, NOW))!;
+    expect(view).toMatchObject({ parking: { number: 10 }, destination: { number: 200 }, note: "Left side, please", spaces: 1 });
+    expect(view.others).toHaveLength(245);
+    expect(Object.keys(view.others[0])).toEqual(["x", "y", "rotation", "frontage", "rear", "depth"]);
+    expect(JSON.stringify(view)).not.toMatch(/Secret|\+97150|12345/);
+    expect(JSON.stringify(view)).not.toContain(id);
+    expect(await getGuestView(db, "guess", NOW)).toBeNull();
+    // Sharing again keeps the same link. Turning it off ends it for good.
+    await turn(b, true);
+    expect(await token()).toBe(first);
+    await turn(b, false);
+    await turn(b, true);
+    const second = (await token())!;
+    expect(second).not.toBe(first);
+    expect(await getGuestView(db, first, NOW)).toBeNull();
+    const end = view.endAt;
+    expect(await getGuestView(db, second, end + 2 * HOUR)).not.toBeNull();
+    expect(await getGuestView(db, second, end + 3 * HOUR)).toBeNull();
+    await expect(turn(b, false, end)).rejects.toThrow("over");
+    await p.cancelBooking(db, a, { id, reason: "Plans changed" }, NOW);
+    expect(await getGuestView(db, second, NOW)).toBeNull();
   });
 });
 
