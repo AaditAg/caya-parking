@@ -19,12 +19,12 @@ import { VillaPanel } from "./VillaPanel";
 type Panel = { kind: "villa"; id: number; offer?: boolean } | { kind: "find" } | null;
 const PHASES: [PhaseChoice, string][] = [["all", "All"], ["caya", "Caya"], ["caya2", "Caya II"]];
 
-export function MapHome({ initial, openVilla, routeTo }: { initial: MapData; openVilla: number | null; routeTo: number | null }) {
+export function MapHome({ initial, open, routeTo }: { initial: MapData; open: Panel; routeTo: number | null }) {
   const [data, setData] = useState(initial);
   const [now, setNow] = useState(initial.now);
   const [picked, setPicked] = useState<number | null>(null);
   const [preset, setPreset] = useState<Preset | null>("now");
-  const [panel, setPanel] = useState<Panel>(openVilla ? { kind: "villa", id: openVilla } : null);
+  const [panel, setPanel] = useState<Panel>(open);
   const [view, setView] = useState<"map" | "list">("map");
   const me = useMemo(() => data.villas.find((v) => v.id === data.myVillaId), [data]);
   const [phase, setPhase] = useState<PhaseChoice>(me?.phase ?? "all");

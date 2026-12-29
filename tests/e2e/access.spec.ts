@@ -62,7 +62,7 @@ test("offers can be edited and withdrawn, and the list matches the map", async (
   const [owner, viewer] = await Promise.all([login(browser, 165), login(browser, 175)]);
   await offerFromMap(owner, 1, at(9, 10), at(9, 20));
   await owner.goto("/parking");
-  const offers = owner.getByRole("region", { name: "My offers" });
+  const offers = owner.getByRole("region", { name: "Spaces I'm sharing" });
   await offers.getByRole("button", { name: "Edit" }).click();
   await owner.getByRole("dialog").getByRole("button", { name: "Space 2" }).click();
   await owner.getByRole("button", { name: "Save changes" }).click();

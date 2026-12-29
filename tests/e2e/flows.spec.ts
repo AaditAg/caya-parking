@@ -50,12 +50,12 @@ test("a) sign up, wait for approval, offer through the map, cross-phase request,
   await expect(page.getByText("Villa 200 would like 1 space")).toBeVisible();
   expect(await page.content()).not.toMatch(/Neighbour 200|\+97150222/);
   await page.getByRole("button", { name: "Approve villa 200" }).click();
-  await page.getByRole("region", { name: "Upcoming bookings" }).getByRole("link").click();
+  await page.getByRole("region", { name: "Coming up" }).getByRole("link").click();
   await expect(page.getByTestId("contact-name")).toHaveText("Neighbour 200");
   await expect(page.getByTestId("contact-mobile")).toHaveText("+971502220200");
 
   await guest.goto("/parking");
-  await guest.getByRole("region", { name: "Upcoming bookings" }).getByRole("link").click();
+  await guest.getByRole("region", { name: "Coming up" }).getByRole("link").click();
   await expect(guest.getByTestId("contact-name")).toHaveText("Newcomer Twelve");
   await expect(guest.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/971509991212");
   await expect(guest.getByText("Caya gate (north)")).toBeVisible();
@@ -119,9 +119,9 @@ test("b) a need for 3 spaces is filled by pledges from two villas", async ({ bro
   await host.getByRole("button", { name: "Accept villa 105" }).click();
   await expect(host.getByText("2 of 3 spaces filled")).toBeVisible();
   await host.getByRole("button", { name: "Accept villa 230" }).click();
-  await expect(host.getByText("3 of 3 spaces filled")).toBeVisible();
-  await expect(host.getByText("All spaces are filled.")).toBeVisible();
-  await expect(host.getByRole("region", { name: "Upcoming bookings" }).getByRole("listitem")).toHaveCount(2);
+  // A full post has nothing left to wait for, so only its bookings remain.
+  await expect(host.getByText("of 3 spaces filled")).toHaveCount(0);
+  await expect(host.getByRole("region", { name: "Coming up" }).getByRole("listitem")).toHaveCount(2);
 });
 
 test("c) choose several villas on the map and ask them all together", async ({ browser }) => {
@@ -205,10 +205,17 @@ test("e) ask one villa that hasn't offered anything, and choose which emails to 
   await owner.goto("/parking");
   await expect(owner.getByText("Villa 50 is asking to borrow 1 space")).toBeVisible();
   if (process.env.SHOTS) await owner.screenshot({ path: `${process.env.SHOTS}/answer.png` });
+  // Sections with nothing in them stay out of the way, and the main buttons open the right form.
+  await expect(owner.getByRole("heading", { level: 2 })).toHaveText(["Needs your answer (1)"]);
   await owner.getByRole("button", { name: "Approve villa 50" }).click();
   await expect(owner.getByText("Booked with villa 50")).toBeVisible();
   await host.goto("/parking");
   await expect(host.getByText("Your guests park at villa 55")).toBeVisible();
+  await host.getByRole("link", { name: "I have a space" }).click();
+  await expect(host.getByRole("button", { name: "Offer 1 space" })).toBeVisible();
+  await host.goto("/parking");
+  await host.getByRole("link", { name: "I need parking" }).click();
+  await expect(host.getByRole("heading", { name: "I need parking" })).toBeVisible();
 
   await host.goto("/notifications");
   const email = host.getByLabel("Email me when any neighbour needs parking");

@@ -14,5 +14,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   const need = data.needs.find((n) => n.id === q.need);
   const booking = typeof q.booking === "string" ? await getBooking(db, actor, q.booking) : null;
   const routeTo = booking?.status === "confirmed" ? (booking.role === "host" ? booking.owner.id : booking.host.id) : null;
-  return <MapHome initial={data} openVilla={need?.villaId ?? null} routeTo={routeTo} />;
+  const mine = q.open === "offer" ? data.myVillaId : null;
+  const start = mine !== null ? { kind: "villa" as const, id: mine, offer: true } : q.open === "find" && data.myVillaId !== null ? { kind: "find" as const } : need ? { kind: "villa" as const, id: need.villaId } : null;
+  return <MapHome initial={data} open={start} routeTo={routeTo} />;
 }

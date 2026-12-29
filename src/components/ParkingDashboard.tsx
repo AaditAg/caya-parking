@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { answerAskAction, cancelRequestAction, closeNeedAction, decidePledgeAction, decideRequestAction, withdrawOfferAction, withdrawPledgeAction, type Result } from "@/server/actions";
 import type { Dashboard } from "@/server/queries";
 import { spacesLabel } from "@/lib/labels";
@@ -17,12 +17,22 @@ const STATUS: Record<string, [string, string]> = {
 };
 const Tag = ({ status }: { status: string }) => <span className={`tag shrink-0 ${STATUS[status][1]}`}>{STATUS[status][0]}</span>;
 
-const Section = ({ title, empty, children }: { title: string; empty: ReactNode; children: ReactNode[] }) => (
+/** Left out entirely when there is nothing in it, so the page only shows what matters now. */
+const Section = ({ title, children }: { title: string; children: ReactNode[] }) => children.length > 0 && (
   <section aria-label={title}>
     <h2 className="mb-2 text-lg font-bold">{title}</h2>
-    {children.length ? <ul className="space-y-2">{children}</ul> : <p className="card text-muted">{empty}</p>}
+    <ul className="space-y-2">{children}</ul>
   </section>
 );
+
+/** One line of text with its time, and a small action beside it. */
+const Row = ({ title, when, action, children }: { title: ReactNode; when: string; action?: ReactNode; children?: ReactNode }) => (
+  <li className="card py-3">
+    <div className="flex items-center justify-between gap-3"><p className="min-w-0"><strong>{title}</strong><br /><span className="text-sm text-muted">{when}</span></p>{action}</div>
+    {children}
+  </li>
+);
+const SmallAction = (props: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className="link min-h-11 shrink-0 px-1 text-sm" {...props} />;
 
 export function ParkingDashboard({ d, now, villa }: { d: Dashboard; now: number; villa: number }) {
   const router = useRouter();
@@ -48,17 +58,28 @@ export function ParkingDashboard({ d, now, villa }: { d: Dashboard; now: number;
     return true;
   });
 
+  const offers = d.offers.filter((o) => o.status === "active" && o.endAt > now);
+  const posts = d.needs.filter((n) => n.open && n.filled < n.spaces && n.endAt > now);
+  const asked = d.requests.filter((r) => r.status === "pending");
+  const promised = d.pledges.filter((p) => p.status === "pending");
+  const answers = d.incoming.length + pledged.length;
+  const quiet = !answers && !upcoming.length && !offers.length && !posts.length && !asked.length && !promised.length;
+
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">My Parking</h1>
         <p className="text-muted">Villa {villa}</p>
       </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Link href="/map?open=find" className="btn-main">I need parking</Link>
+        <Link href="/map?open=offer" className="btn-quiet">I have a space</Link>
+      </div>
       <div aria-live="polite">{said && <p className="rounded-xl bg-green-soft px-3 py-2 font-medium text-green">{said}</p>}</div>
       <ErrorNote>{error}</ErrorNote>
+      {quiet && <p className="card text-muted">Nothing going on right now. Your bookings, requests and offers will show up here.</p>}
 
-      {(d.incoming.length > 0 || pledged.length > 0) && (
-        <Section title="Waiting for your answer" empty="">
+      <Section title={`Needs your answer (${answers})`}>
           {[
             ...d.incoming.map((r) => (
               <li key={r.id} className="card border-l-4 border-l-[#f2b43c]">
@@ -85,70 +106,62 @@ export function ParkingDashboard({ d, now, villa }: { d: Dashboard; now: number;
               );
             }),
           ]}
-        </Section>
-      )}
+      </Section>
 
-      <Section title="Upcoming bookings" empty="No bookings yet. They'll appear here once a request or pledge is accepted.">
+      <Section title="Coming up">
         {upcoming.map((b) => (
           <li key={b.id}>
-            <Link href={`/bookings/${b.id}`} className="card flex items-center justify-between gap-3 border-l-4 border-l-[#2563b8] hover:bg-sand">
-              <span><strong>{b.role === "owner" ? `Villa ${b.villa}'s guests park at yours` : `Your guests park at villa ${b.villa}`}</strong><br />{spacesLabel(b.spaces)}, {when(b)}</span>
+            <Link href={`/bookings/${b.id}`} className="card flex items-center justify-between gap-3 border-l-4 border-l-[#2563b8] py-3 hover:bg-sand">
+              <span><strong>{b.role === "owner" ? `Villa ${b.villa}'s guests park at yours` : `Your guests park at villa ${b.villa}`}</strong><br /><span className="text-sm text-muted">{spacesLabel(b.spaces)}, {when(b)}</span></span>
               <span className="link shrink-0 text-sm">Details</span>
             </Link>
           </li>
         ))}
       </Section>
 
-      <Section title="My offers" empty={<>You&apos;re not offering any spaces. <Link className="link" href="/map">Offer one on the map</Link></>}>
-        {d.offers.filter((o) => o.status === "active" && o.endAt > now).map((o) => (
-          <li key={o.id} className="card">
-            <div className="flex items-start justify-between gap-3">
-              <p><strong>{spacesLabel(o.spaces)}</strong><br />{when(o)}</p><Tag status="active" />
-            </div>
-            {o.note && <p className="mt-1 text-sm text-muted">“{o.note}”</p>}
-            {o.booked > 0 && <p className="mt-1 text-sm font-semibold">{o.booked} booking{o.booked === 1 ? "" : "s"} confirmed</p>}
-            <div className="mt-3 flex gap-2">
-              <button type="button" className="btn-quiet flex-1" onClick={() => setEditing({ id: o.id, spaces: o.spaces, note: o.note, started: o.startAt <= now, window: { start: toDubaiInput(o.startAt), end: toDubaiInput(o.endAt) } })}>Edit</button>
-              <button type="button" className="btn-danger flex-1" disabled={busy} onClick={() => withdraw(o.id, false)}>Withdraw</button>
-            </div>
-          </li>
-        ))}
-      </Section>
-
-      <Section title="My requests" empty="You haven't got any requests waiting for an answer.">
+      <Section title="Waiting for neighbours">
         {[
-          ...d.requests.filter((r) => r.status === "pending").map((r) => (
-            <li key={r.id} className="card">
-              <div className="flex items-start justify-between gap-3"><p><strong>{spacesLabel(r.spaces)} from villa {r.villa}</strong><br />{when(r)}</p><Tag status="pending" /></div>
-              <button type="button" className="btn-quiet mt-3" disabled={busy} onClick={() => act<unknown>(() => (r.ask ? closeNeedAction(r.id) : cancelRequestAction(r.id)), "Your request has been taken back.")}>Take back request</button>
-            </li>
+          ...asked.map((r) => (
+            <Row key={r.id} title={`Asked villa ${r.villa} for ${spacesLabel(r.spaces)}`} when={when(r)}
+              action={<SmallAction disabled={busy} aria-label={`Take back request to villa ${r.villa}`} onClick={() => act<unknown>(() => (r.ask ? closeNeedAction(r.id) : cancelRequestAction(r.id)), "Your request has been taken back.")}>Take back</SmallAction>} />
           )),
-          ...d.pledges.filter((p) => p.status === "pending").map((p) => (
-            <li key={p.id} className="card">
-              <div className="flex items-start justify-between gap-3"><p><strong>You offered villa {p.villa} {spacesLabel(p.spaces)}</strong><br />{when(p)}</p><Tag status="pending" /></div>
-              <button type="button" className="btn-quiet mt-3" disabled={busy} onClick={() => act(() => withdrawPledgeAction(p.id), "Your pledge has been taken back.")}>Take back pledge</button>
-            </li>
+          ...promised.map((p) => (
+            <Row key={p.id} title={`Offered villa ${p.villa} ${spacesLabel(p.spaces)}`} when={when(p)}
+              action={<SmallAction disabled={busy} aria-label={`Take back offer to villa ${p.villa}`} onClick={() => act(() => withdrawPledgeAction(p.id), "Your offer has been taken back.")}>Take back</SmallAction>} />
+          )),
+          ...posts.map((n) => (
+            <Row key={n.id} title={`Asked everyone for ${spacesLabel(n.spaces)}`} when={when(n)}
+              action={<SmallAction disabled={busy} onClick={() => act(() => closeNeedAction(n.id), "Your post is closed. Confirmed bookings are still in place.")}>Stop looking</SmallAction>}>
+              <div className="mt-2"><Progress filled={n.filled} total={n.spaces} /></div>
+            </Row>
           )),
         ]}
       </Section>
 
-      <Section title="My needs" empty="You haven't posted that you need parking.">
-        {d.needs.filter((n) => n.endAt > now && (n.status === "open" || n.filled > 0)).map((n) => (
-          <li key={n.id} className="card space-y-3">
-            <p><strong>I need {spacesLabel(n.spaces)}</strong><br />{when(n)}</p>
-            <Progress filled={n.filled} total={n.spaces} />
-            {n.open && n.filled < n.spaces ? <button type="button" className="btn-quiet" disabled={busy} onClick={() => act(() => closeNeedAction(n.id), "Your post is closed. Confirmed bookings are still in place.")}>Stop looking</button> : <p className="text-sm text-muted">{n.filled === n.spaces ? "All spaces are filled." : "This post is closed."}</p>}
-          </li>
+      <Section title="Spaces I'm sharing">
+        {offers.map((o) => (
+          <Row key={o.id} title={spacesLabel(o.spaces)} when={when(o)}
+            action={<span className="flex shrink-0 gap-2">
+              <SmallAction onClick={() => setEditing({ id: o.id, spaces: o.spaces, note: o.note, started: o.startAt <= now, window: { start: toDubaiInput(o.startAt), end: toDubaiInput(o.endAt) } })}>Edit</SmallAction>
+              <SmallAction disabled={busy} onClick={() => withdraw(o.id, false)}>Withdraw</SmallAction>
+            </span>}>
+            {(o.note || o.booked > 0) && <p className="mt-1 text-sm">{o.booked > 0 && <strong>{o.booked} booking{o.booked === 1 ? "" : "s"}. </strong>}{o.note && <span className="text-muted">“{o.note}”</span>}</p>}
+          </Row>
         ))}
       </Section>
 
-      <Section title="History" empty="Finished bookings and past requests will appear here.">
-        {history.slice(0, 40).map((h) => (
-          <li key={h.key} className="card flex items-start justify-between gap-3 py-3">
-            <p className="min-w-0 text-[15px]">{h.href ? <Link className="link" href={h.href}>{h.text}</Link> : h.text}<br /><span className="text-sm text-muted">{when(h.x)}</span></p><Tag status={h.status} />
-          </li>
-        ))}
-      </Section>
+      {history.length > 0 && (
+        <details className="card py-1">
+          <summary className="flex min-h-11 cursor-pointer items-center font-bold">History ({Math.min(history.length, 40)})</summary>
+          <ul className="divide-y divide-line">
+            {history.slice(0, 40).map((h) => (
+              <li key={h.key} className="flex items-start justify-between gap-3 py-3">
+                <p className="min-w-0 text-[15px]">{h.href ? <Link className="link" href={h.href}>{h.text}</Link> : h.text}<br /><span className="text-sm text-muted">{when(h.x)}</span></p><Tag status={h.status} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {editing && (
         <Dialog title="Edit your offer" onClose={() => setEditing(null)}>
