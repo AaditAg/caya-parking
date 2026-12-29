@@ -1,0 +1,1 @@
+ALTER TABLE "caya"."users" ADD COLUMN "tour_seen" boolean DEFAULT false NOT NULL;

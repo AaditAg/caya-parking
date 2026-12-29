@@ -32,7 +32,7 @@ export async function seedDemo(db: DB, now = Date.now()) {
   await db.insert(users).values(rows);
   const as = (villa: number): VillaActor => {
     const u = rows.find((r) => r.villaId === villa)!;
-    return { id: u.id, name: u.name, email: u.email, mobile: u.mobile, role: u.role, villaId: villa, emailNeeds: false };
+    return { id: u.id, name: u.name, email: u.email, mobile: u.mobile, role: u.role, villaId: villa, emailNeeds: false, tourSeen: true };
   };
   await db.insert(users).values(DEMO_SIGNUPS.map((s) => ({ id: `demo-signup-${s.villa}`, villaId: s.villa, name: s.name, email: `signup${s.villa}@demo.caya`, mobile: `+97155000${String(s.villa).padStart(4, "0")}`, passwordHash, active: false, pending: true, createdAt: now - DAY })));
 

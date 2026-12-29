@@ -59,6 +59,8 @@ h1, h2, h3 { text-wrap: balance; }
 .far-numbers .villa-numbers { display: none; }
 .keep-size { transform: scale(var(--z, 1)); }
 .walk-route { animation: walk 1.2s linear infinite; }
+.tour::backdrop { background: transparent; }
+.tour-light { box-shadow: 0 0 0 3px #fff, 0 0 0 9999px #1b261fb8; transition: all 0.25s ease-out; }
 .sheet { animation: rise 0.22s ease-out; }
 @keyframes appear { from { opacity: 0; } }
 @keyframes walk { to { stroke-dashoffset: -18; } }

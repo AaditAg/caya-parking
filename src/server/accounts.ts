@@ -59,7 +59,7 @@ export async function login(db: DB, input: { email: string; password: string }, 
 export async function sessionActor(db: DB, token: string | undefined, now = Date.now()): Promise<Actor | null> {
   if (!token) return null;
   const [row] = await db
-    .select({ id: users.id, name: users.name, email: users.email, mobile: users.mobile, role: users.role, villaId: users.villaId, emailNeeds: users.emailNeeds })
+    .select({ id: users.id, name: users.name, email: users.email, mobile: users.mobile, role: users.role, villaId: users.villaId, emailNeeds: users.emailNeeds, tourSeen: users.tourSeen })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, sha(token)), gt(sessions.expiresAt, now), eq(users.active, true)));
@@ -157,6 +157,8 @@ export const updateProfile = (db: DB, actor: Actor, input: { name: string; mobil
   db.update(users).set({ name: input.name, mobile: input.mobile }).where(eq(users.id, actor.id));
 
 export const setEmailNeeds = (db: DB, actor: Actor, on: boolean) => db.update(users).set({ emailNeeds: on }).where(eq(users.id, actor.id));
+
+export const setTourSeen = (db: DB, actor: Actor) => db.update(users).set({ tourSeen: true }).where(eq(users.id, actor.id));
 
 /** Changing the password signs out every other device. */
 export async function changePassword(db: DB, actor: Actor, input: { current: string; next: string }, token: string) {

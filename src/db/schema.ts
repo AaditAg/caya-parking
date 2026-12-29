@@ -49,6 +49,7 @@ export const users = caya.table(
     muteNeeds: boolean("mute_needs").notNull().default(false),
     /** Emails about open posts are opt-in. Anything sent to this villa directly is always emailed. */
     emailNeeds: boolean("email_needs").notNull().default(false),
+    tourSeen: boolean("tour_seen").notNull().default(false),
     createdAt: at("created_at").notNull(),
   },
   (t) => [index("users_villa").on(t.villaId), check("users_pending_inactive", sql`not (${t.pending} and ${t.active})`)],
