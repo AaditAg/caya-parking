@@ -1,2 +1,2 @@
-/** Shown on the Privacy and Terms pages. Leave empty until there is a real address. */
-export const CONTACT_EMAIL = "";
+/** Shown on the Privacy and Terms pages. */
+export const CONTACT_EMAIL: string = "aadi.agarwal2009@gmail.com";
