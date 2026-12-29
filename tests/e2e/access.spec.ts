@@ -79,3 +79,12 @@ test("offers can be edited and withdrawn, and the list matches the map", async (
   await offers.getByRole("button", { name: "Withdraw" }).click();
   await expect(owner.getByText("Your offer has been withdrawn.")).toBeVisible();
 });
+
+test("a page from before an update says to refresh, not that the connection failed", async ({ page }) => {
+  await page.goto("/login");
+  await page.route("**/login", (route) => (route.request().method() === "POST" ? route.continue({ headers: { ...route.request().headers(), "next-action": "00".repeat(21) } }) : route.continue()));
+  await page.getByLabel("Email").fill("v20@e2e.test");
+  await page.getByLabel("Password").fill("anything-at-all");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByText("The app has just been updated")).toBeVisible();
+});

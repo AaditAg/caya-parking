@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { leaveTo } from "@/lib/leave";
 import type { Result } from "@/server/actions";
 
@@ -33,8 +34,9 @@ export function useAction() {
       }
       if (result.code === "SIGNED_OUT") leaveTo("/login");
       if (!onError?.(result.code, result.error)) setError(result.error);
-    } catch {
-      setError("We couldn't reach the server. Check your connection and try again.");
+    } catch (e) {
+      // A page left open while a new version went live still has the old version's buttons.
+      setError(unstable_isUnrecognizedActionError(e) ? "The app has just been updated. Please refresh this page and try again." : "We couldn't reach the server. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
