@@ -48,6 +48,8 @@ export function openDb(url = databaseUrl()): DB {
   const client = postgres(url, {
     // Supabase's transaction pooler does not support prepared statements.
     prepare: false,
+    // It also never answers a second query sent before the first has finished, so queries must wait their turn.
+    max_pipeline: 1,
     max: 5,
     idle_timeout: 20,
     connect_timeout: 15,
