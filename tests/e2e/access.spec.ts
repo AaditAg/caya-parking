@@ -16,6 +16,8 @@ test("visitors see no resident data", async ({ page, request }) => {
   expect(landing.headers()["x-robots-tag"]).toContain("noindex");
   await page.goto("/");
   await expect(page.getByText("Run by residents. Not affiliated with the developer or community management.")).toBeVisible();
+  await expect(page.getByText("With love by Aadit from Villa 125")).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home.png`, fullPage: true });
   await expect(page.locator("svg text")).toHaveCount(0);
   expect(await (await request.get("/robots.txt")).text()).toContain("Disallow: /");
 });

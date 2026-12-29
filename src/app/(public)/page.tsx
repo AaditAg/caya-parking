@@ -40,6 +40,7 @@ export default function Landing() {
           <div><dt className="font-bold">Your details stay private</dt><dd className="mt-1 text-muted">Names and mobile numbers are shared only between the two villas in a confirmed booking.</dd></div>
         </dl>
       </section>
+      <p className="px-5 text-center font-semibold text-green">With love by Aadit from Villa 125</p>
     </main>
   );
 }
