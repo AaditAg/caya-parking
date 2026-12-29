@@ -107,6 +107,7 @@ Pushing to `main` deploys to production. Other branches get a preview address. F
 
 - Set `DATABASE_URL` as a sensitive variable for Production and Preview, plus the SMTP variables once you have an email provider. After changing a variable, redeploy.
 - **Previews use the live database** unless Preview has its own `DATABASE_URL` from a separate Supabase project.
+- Vercel only builds commits whose author is a GitHub account linked to the Vercel account. If a deployment says "blocked", check `git config user.email`.
 - GitHub Actions runs lint, type check, unit tests and a build on every pull request and push to `main`. It does not hold up the Vercel deployment.
 
 **Deploy an update:** make a branch, open a pull request, check it passes, then merge to `main`. If the change adds a file in `drizzle/`, run `npm run db:migrate` before merging.
