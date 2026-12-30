@@ -34,7 +34,6 @@ export function MapHome({ initial, open, routeTo }: { initial: MapData; open: Pa
   const [toast, setToast] = useState("");
   const [problem, setProblem] = useState("");
   const [offline, setOffline] = useState(false);
-  const [legend, setLegend] = useState(false);
   const map = useRef<MapHandle>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -180,18 +179,13 @@ export function MapHome({ initial, open, routeTo }: { initial: MapData; open: Pa
             {problem && <p role="alert" className="pointer-events-auto ml-auto rounded-xl bg-paper px-3 py-2 text-sm font-semibold text-danger shadow-sm">{problem}</p>}
           </div>
 
-          {view === "map" && (
-            <div className="absolute bottom-2 left-2">
-              {legend && <Legend />}
-              <button type="button" aria-expanded={legend} className="mt-2 min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold shadow-sm" onClick={() => setLegend(!legend)}>{legend ? "Hide key" : "Key"}</button>
-              {routeVilla !== null && <button type="button" className="ml-2 min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold shadow-sm" onClick={() => setRouteVilla(null)}>Hide walk</button>}
-            </div>
-          )}
+          {view === "map" && routeVilla !== null && <button type="button" className="absolute bottom-2 left-2 min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold shadow-sm" onClick={() => setRouteVilla(null)}>Hide walk</button>}
           <div aria-live="polite" className="pointer-events-none absolute inset-x-3 top-16 z-10 flex flex-col items-center gap-2">
             {toast && <p className="pointer-events-auto rounded-xl bg-ink px-4 py-3 text-center text-sm font-semibold text-white shadow-lg" data-testid="toast">{toast}</p>}
             {offline && <p className="rounded-xl bg-clay px-4 py-2 text-sm font-semibold text-white">Can&apos;t refresh the map right now. Showing the last known spaces.</p>}
           </div>
         </div>
+        {view === "map" && <Legend />}
         <div className="border-t border-line bg-paper md:flex md:items-center md:pr-1">
         {finding ? <p className="min-w-0 flex-1 px-3 py-3 font-semibold">Showing {spacesLabel(find.spaces)} for {formatWindow(time, toWindow(find.window, now).endAt, now)}</p> : <TimeBar picked={picked} preset={preset} now={now} onPick={(at, p) => { setPicked(at); setPreset(p); }} />}
         {data.myVillaId !== null && (
@@ -215,10 +209,10 @@ export function MapHome({ initial, open, routeTo }: { initial: MapData; open: Pa
   );
 }
 
-const KEY = [["available", "Available"], ["pending", "My request, waiting"], ["booked", "My booking"], ["none", "Nothing offered"]] as const;
+const KEY = [["available", "Free"], ["pending", "You asked, waiting"], ["booked", "Your booking"], ["none", "Not offered"]] as const;
 const Legend = () => (
-  <ul className="space-y-1.5 rounded-xl border border-line bg-paper p-3 text-sm shadow-sm" aria-label="Map key">
-    {KEY.map(([state, label]) => <li key={state} className="flex items-center gap-2"><svg width="18" height="24" viewBox="-6 -8 12 16" aria-hidden="true"><BayShape state={state} /></svg>{label}</li>)}
-    <li className="flex items-center gap-2"><span className="tag bg-clay px-1.5 text-white">3</span>Needs parking</li>
+  <ul className="flex flex-wrap justify-center gap-x-3 gap-y-0.5 border-t border-line bg-paper px-2 py-1.5 text-xs md:justify-start md:gap-x-5 md:px-3" aria-label="Map key">
+    {KEY.map(([state, label]) => <li key={state} className="flex items-center gap-1"><svg width="12" height="16" viewBox="-6 -8 12 16" aria-hidden="true"><BayShape state={state} /></svg>{label}</li>)}
+    <li className="flex items-center gap-1"><span aria-hidden="true" className="size-3 rounded-full bg-clay" />Needs parking</li>
   </ul>
 );
