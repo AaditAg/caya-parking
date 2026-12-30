@@ -38,8 +38,8 @@ export function VillaPanel(p: Props) {
       {records.length > 0 && (
         <ul className="space-y-2">
           {records.map((m) => (
-            <li key={m.id} className={`rounded-xl p-3 text-sm ${m.kind === "booked" ? "bg-blue-soft" : "bg-amber-soft"}`}>
-              <strong>{m.kind === "booked" ? "Booked" : "Waiting for an answer"}:</strong> {spacesLabel(m.spaces)}, {formatWindow(m.startAt, m.endAt, now)}.{" "}
+            <li key={m.id} className={`rounded-xl p-3 text-sm ${m.kind === "pending" ? "bg-amber-soft" : mine ? "bg-[#f1e7f7]" : "bg-blue-soft"}`}>
+              <strong>{m.kind === "pending" ? "Waiting for an answer" : mine ? "Booked by a neighbour" : "Booked"}:</strong> {spacesLabel(m.spaces)}, {formatWindow(m.startAt, m.endAt, now)}.{" "}
               {m.kind === "booked" ? <Link className="link" href={`/bookings/${m.id}`}>Open booking</Link> : <Link className="link" href="/parking">See in My Parking</Link>}
             </li>
           ))}

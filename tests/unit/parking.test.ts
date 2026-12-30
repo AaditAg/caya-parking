@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { bookings, notifications, offers, plates, pledges, requests, users, villas } from "@/db/schema";
 import { seedVillas } from "@/db/setup";
+import { baysAt, describeVilla } from "@/lib/status";
 import { DAY, HOUR, toDubaiInput } from "@/lib/time";
 import { mutate, notifyCommunity, notifyVilla, type Outbox } from "@/server/core";
 import * as p from "@/server/parking";
@@ -355,4 +356,23 @@ describe("villa seed", () => {
     expect(await db.select().from(villas)).toHaveLength(247);
   });
   it("uses Dubai time for inputs", () => expect(toDubaiInput(NOW)).toBe("2026-01-02T12:00"));
+});
+
+describe("map colours", () => {
+  it("tells the owner's side of a booking from the guest's, and shows everyone else nothing", async () => {
+    const db = await testDb();
+    const [owner, guest, other] = [await resident(db, 10), await resident(db, 20), await resident(db, 30)];
+    const window = on("02T14:00", "02T18:00");
+    const offerId = await p.createOffer(db, owner, { spaces: 1, window, note: "" }, NOW);
+    await p.requestSpaces(db, guest, { items: [{ offerId, spaces: 1 }], window, message: "" }, NOW);
+    const [request] = await db.select().from(requests);
+    await p.decideRequest(db, owner, { id: request.id, approve: true }, NOW);
+    const t = NOW + 3 * HOUR;
+    const seen = async (who: typeof owner) => baysAt(await getMapData(db, who, NOW), 10, t);
+    expect(await seen(owner)).toEqual(["hosting", "none"]);
+    expect(await seen(guest)).toEqual(["booked", "none"]);
+    expect(await seen(other)).toEqual(["none", "none"]);
+    const data = await getMapData(db, owner, NOW);
+    expect(describeVilla(data.villas.find((v) => v.id === 10)!, await seen(owner), undefined, true)).toContain("1 space booked by a neighbour");
+  });
 });

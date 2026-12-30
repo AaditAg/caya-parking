@@ -181,7 +181,7 @@ test("d) switch between All, Caya and Caya II", async ({ browser }) => {
   const smallest = await page.evaluate(() => Math.min(...[...document.querySelectorAll("g[data-number]")].map((g) => { const b = g.querySelector<SVGRectElement>("rect[fill=transparent]")!.getBBox(); const m = (g as SVGGElement).getScreenCTM()!; return Math.min(b.width, b.height) * Math.hypot(m.a, m.b); })));
   expect(smallest).toBeGreaterThanOrEqual(44);
   // The key is always on screen, without tapping anything.
-  await expect(page.getByRole("list", { name: "Map key" }).getByRole("listitem")).toHaveText(["Free", "You asked, waiting", "Your booking", "Not offered", "Needs parking"]);
+  await expect(page.getByRole("list", { name: "Map key" }).getByRole("listitem")).toHaveText(["Free", "You asked, waiting", "Your booking", "Booked at your villa", "Not offered", "Needs parking"]);
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(map).toHaveClass(/far/);
   expect([await inView(105), await inView(230)]).toEqual([true, true]);

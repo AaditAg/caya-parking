@@ -3,8 +3,8 @@
 import { BayMark } from "./map/VillaShape";
 import type { Bay } from "@/lib/status";
 
-const NAMES: Record<Bay, string> = { available: "Free", pending: "Waiting", booked: "Booked", none: "Not offered" };
-const LOOK: Record<Bay, string> = { available: "bg-[#23874f] text-white", pending: "bg-[#f2b43c] text-[#3d2c00]", booked: "bg-[#2563b8] text-white", none: "bg-[#ece6d8] text-ink border-2 border-dashed border-[#9b9079]" };
+const NAMES: Record<Bay, string> = { available: "Free", pending: "Waiting", booked: "Booked", hosting: "Booked by a neighbour", none: "Not offered" };
+const LOOK: Record<Bay, string> = { available: "bg-[#23874f] text-white", pending: "bg-[#f2b43c] text-[#3d2c00]", booked: "bg-[#2563b8] text-white", hosting: "bg-[#7b3fa3] text-white", none: "bg-[#ece6d8] text-ink border-2 border-dashed border-[#9b9079]" };
 
 const Mark = ({ state }: { state: Bay }) => (state === "none" ? null : <svg width="26" height="26" viewBox="-6 -6 12 12" aria-hidden="true"><BayMark state={state} /></svg>);
 

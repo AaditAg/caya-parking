@@ -3,7 +3,8 @@ import { contains, freeThroughout, usageAt, type Window } from "./capacity";
 import { PHASE_NAMES, spacesLabel } from "./labels";
 import { formatTime } from "./time";
 
-export type Bay = "available" | "pending" | "booked" | "none";
+/** "booked" is a space I have at another villa. "hosting" is one of my own spaces, taken by a neighbour. */
+export type Bay = "available" | "pending" | "booked" | "hosting" | "none";
 
 /** What the two driveway bays show at one moment. */
 export function baysAt(data: MapData, villaId: number, t: number): [Bay, Bay] {
@@ -13,7 +14,7 @@ export function baysAt(data: MapData, villaId: number, t: number): [Bay, Bay] {
   // My unanswered requests don't reserve anything, but they are shown in place of a free bay.
   const waiting = villaId === data.myVillaId ? 0 : pending;
   const free = Math.max(0, freeAt(data, villaId, t) - waiting);
-  const bays: Bay[] = [...Array<Bay>(booked).fill("booked"), ...Array<Bay>(pending).fill("pending"), ...Array<Bay>(free).fill("available"), "none", "none"];
+  const bays: Bay[] = [...Array<Bay>(booked).fill(villaId === data.myVillaId ? "hosting" : "booked"), ...Array<Bay>(pending).fill("pending"), ...Array<Bay>(free).fill("available"), "none", "none"];
   return [bays[0], bays[1]];
 }
 export const freeAt = (data: MapData, villaId: number, t: number) =>
@@ -26,6 +27,7 @@ export function describeVilla(v: MapVilla, bays: readonly Bay[], need: MapNeed |
   const count = (b: Bay) => bays.filter((x) => x === b).length;
   const parts = [
     count("booked") && `${spacesLabel(count("booked"))} booked`,
+    count("hosting") && `${spacesLabel(count("hosting"))} booked by a neighbour`,
     count("pending") && `${spacesLabel(count("pending"))} waiting for an answer`,
     count("available") && `${spacesLabel(count("available"))} available`,
   ].filter(Boolean);

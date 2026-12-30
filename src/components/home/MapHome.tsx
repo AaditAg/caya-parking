@@ -209,7 +209,7 @@ export function MapHome({ initial, open, routeTo }: { initial: MapData; open: Pa
   );
 }
 
-const KEY = [["available", "Free"], ["pending", "You asked, waiting"], ["booked", "Your booking"], ["none", "Not offered"]] as const;
+const KEY = [["available", "Free"], ["pending", "You asked, waiting"], ["booked", "Your booking"], ["hosting", "Booked at your villa"], ["none", "Not offered"]] as const;
 const Legend = () => (
   <ul className="flex flex-wrap justify-center gap-x-3 gap-y-0.5 border-t border-line bg-paper px-2 py-1.5 text-xs md:justify-start md:gap-x-5 md:px-3" aria-label="Map key">
     {KEY.map(([state, label]) => <li key={state} className="flex items-center gap-1"><svg width="12" height="16" viewBox="-6 -8 12 16" aria-hidden="true"><BayShape state={state} /></svg>{label}</li>)}

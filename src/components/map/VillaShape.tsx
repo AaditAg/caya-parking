@@ -4,13 +4,14 @@ import type { Placed } from "@/lib/geometry";
 
 export const BAY_W = 10;
 export const BAY_H = 14;
-const FILL: Record<Bay, string> = { available: "#23874f", pending: "#f2b43c", booked: "#2563b8", none: "#ece6d8" };
+const FILL: Record<Bay, string> = { available: "#23874f", pending: "#f2b43c", booked: "#2563b8", hosting: "#7b3fa3", none: "#ece6d8" };
 
 /** Each state has its own mark as well as a colour. */
 export function BayMark({ state }: { state: Bay }) {
   if (state === "available") return <path d="M-1.8 4V-4H.6a2.4 2.4 0 0 1 0 4.8H-1.8" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />;
   if (state === "pending") return <path d="M0-3.6A3.6 3.6 0 1 1-.01-3.6M0-1.8V.2L1.5 1.2" fill="none" stroke="#3d2c00" strokeWidth="1.3" strokeLinecap="round" />;
   if (state === "booked") return <path d="M-3 .2L-.8 2.6 3-2.4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />;
+  if (state === "hosting") return <path fillRule="evenodd" d="M-3.9 3.2V.2L-2.7-3h5.4L3.9.2v3H2.5V2.1h-5v1.1ZM-2.4-.3h4.8L1.8-1.9h-3.6Z" fill="#fff" />;
   return null;
 }
 
