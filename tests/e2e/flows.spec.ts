@@ -29,31 +29,6 @@ test("a) sign up, wait for approval, offer through the map, cross-phase request,
   await expect(admin.getByRole("button", { name: "Approve Newcomer Twelve" })).toHaveCount(0);
   await signIn();
   await mapReady(page);
-  // New residents get a tour the first time, and only then.
-  const tour = page.getByTestId("tour");
-  const shot = async (n: number) => { if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/t${n}.png` }); } };
-  await expect(tour.getByRole("heading", { name: "Welcome to Caya Parking" })).toBeVisible();
-  await shot(0);
-  await tour.getByRole("button", { name: "Show me" }).click();
-  for (const [i, title] of ["This is your villa", "Guests coming over?", "Got a space to spare?", "Everything in one place"].entries()) {
-    await expect(tour.getByRole("heading", { name: title })).toBeVisible();
-    await expect(tour.locator(".tour-light")).toBeVisible();
-    await shot(i + 1);
-    await tour.getByRole("button", { name: "Next" }).click();
-  }
-  await shot(5);
-  const saved = page.waitForResponse((r) => r.request().method() === "POST");
-  await tour.getByRole("button", { name: "Get started" }).click();
-  await saved;
-  await expect(tour).toHaveCount(0);
-  await page.goto("/map");
-  await mapReady(page);
-  await expect(tour).toHaveCount(0);
-  await page.goto("/account");
-  await page.getByRole("link", { name: "Show me the tour again" }).click();
-  await expect(tour).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(tour).toHaveCount(0);
   // Tap my own villa on the map itself.
   await page.locator('[data-villa][data-number="12"]').first().tap();
   await expect(page.getByRole("heading", { name: "Villa 12, your villa" })).toBeVisible();

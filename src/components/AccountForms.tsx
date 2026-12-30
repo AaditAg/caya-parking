@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { changePasswordAction, logoutAction, updateProfileAction } from "@/server/actions";
@@ -31,7 +30,6 @@ export function AccountForms({ name, email, mobile, villa }: { name: string; ema
         <ErrorNote>{password.error}</ErrorNote>
         <button className="btn-quiet" disabled={password.busy}>Change password</button>
       </form>
-      <Link href="/map?tour=1" className="btn-quiet w-full">Show me the tour again</Link>
       <button type="button" className="btn-quiet w-full" onClick={async () => { await logoutAction(); leaveTo("/"); }}>Log out</button>
     </div>
   );

@@ -100,13 +100,6 @@ export async function changePasswordAction(input: { current: string; next: strin
 export async function emailNeedsAction(on: boolean): Promise<Result<void>> {
   return signedIn(z.boolean(), on, (a, d) => done(accounts.setEmailNeeds(getDb(), a, d)));
 }
-/** Leaves the page alone, unlike the other actions: nothing on screen depends on it. */
-export async function tourSeenAction(): Promise<Result<void>> {
-  return run(async () => {
-    const actor = await getActor();
-    if (actor) await accounts.setTourSeen(getDb(), actor);
-  });
-}
 
 // Parking
 const offerFields = { spaces, window, note: text(140) };

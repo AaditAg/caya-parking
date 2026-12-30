@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { MapHome } from "@/components/home/MapHome";
-import { Tour } from "@/components/home/Tour";
 import { getDb } from "@/db/client";
 import { getBooking, getMapData } from "@/server/queries";
 import { requireActor } from "@/server/session";
@@ -17,7 +16,5 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   const routeTo = booking?.status === "confirmed" ? (booking.role === "host" ? booking.owner.id : booking.host.id) : null;
   const mine = q.open === "offer" ? data.myVillaId : null;
   const start = mine !== null ? { kind: "villa" as const, id: mine, offer: true } : q.open === "find" && data.myVillaId !== null ? { kind: "find" as const } : need ? { kind: "villa" as const, id: need.villaId } : null;
-  // Someone who came here for something in particular shouldn't have a tour in the way. They get it next time.
-  const tour = q.tour === "1" || (!actor.tourSeen && !start && !routeTo);
-  return <><MapHome initial={data} open={start} routeTo={routeTo} />{tour && <Tour villaId={data.myVillaId} />}</>;
+  return <MapHome initial={data} open={start} routeTo={routeTo} />;
 }

@@ -49,6 +49,7 @@ export const users = caya.table(
     muteNeeds: boolean("mute_needs").notNull().default(false),
     /** Emails about open posts are opt-in. Anything sent to this villa directly is always emailed. */
     emailNeeds: boolean("email_needs").notNull().default(false),
+    /** Unused since the welcome tour was removed. */
     tourSeen: boolean("tour_seen").notNull().default(false),
     createdAt: at("created_at").notNull(),
   },

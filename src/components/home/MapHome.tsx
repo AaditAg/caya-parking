@@ -196,8 +196,8 @@ export function MapHome({ initial, open, routeTo }: { initial: MapData; open: Pa
         {finding ? <p className="min-w-0 flex-1 px-3 py-3 font-semibold">Showing {spacesLabel(find.spaces)} for {formatWindow(time, toWindow(find.window, now).endAt, now)}</p> : <TimeBar picked={picked} preset={preset} now={now} onPick={(at, p) => { setPicked(at); setPreset(p); }} />}
         {data.myVillaId !== null && (
           <div className="grid grid-cols-2 gap-2 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:flex md:py-2">
-            <button type="button" data-tour="offer" className="btn-quiet border-green text-green" onClick={() => { const id = data.myVillaId!; setView("map"); setRouteVilla(null); setPanel({ kind: "villa", id, offer: true }); }}>I have a space</button>
-            <button type="button" data-tour="need" className="btn-main" onClick={() => { void refresh(); setView("map"); setRouteVilla(null); setFind((f) => ({ ...f, step: "ask", chosen: [] })); setPanel({ kind: "find" }); }}>I need parking</button>
+            <button type="button" className="btn-quiet border-green text-green" onClick={() => { const id = data.myVillaId!; setView("map"); setRouteVilla(null); setPanel({ kind: "villa", id, offer: true }); }}>I have a space</button>
+            <button type="button" className="btn-main" onClick={() => { void refresh(); setView("map"); setRouteVilla(null); setFind((f) => ({ ...f, step: "ask", chosen: [] })); setPanel({ kind: "find" }); }}>I need parking</button>
           </div>
         )}
         </div>

@@ -19,7 +19,6 @@ export interface Actor {
   role: "resident" | "admin";
   villaId: number | null;
   emailNeeds: boolean;
-  tourSeen: boolean;
 }
 export type VillaActor = Actor & { villaId: number };
 
