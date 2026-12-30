@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { at, findVilla, login, mapReady, offerFromMap, setWindow } from "./helpers";
 
-test("a) sign up, wait for approval, offer through the map, cross-phase request, approve, contacts appear", async ({ browser, page }) => {
+test("a) sign up, land on the map, offer through the map, cross-phase request, approve, contacts appear", async ({ browser, page }) => {
   await page.goto("/register");
   await page.getByLabel("Villa number").fill("12");
   await page.getByLabel("Your name").fill("Newcomer Twelve");
@@ -11,23 +11,6 @@ test("a) sign up, wait for approval, offer through the map, cross-phase request,
   await page.getByLabel("Mobile number").fill("050 999 1212");
   await page.getByLabel("Password").fill("a-long-password");
   await page.getByRole("button", { name: "Create my account" }).click();
-  await expect(page.getByText("your sign-up has been sent")).toBeVisible();
-  const signIn = async () => {
-    await page.goto("/login");
-    await page.getByLabel("Email").fill("new12@e2e.test");
-    await page.getByLabel("Password").fill("a-long-password");
-    await page.getByRole("button", { name: "Log in" }).click();
-  };
-  await signIn();
-  await expect(page.getByText("waiting for an admin to approve it")).toBeVisible();
-  await page.goto("/map");
-  await expect(page).toHaveURL(/\/login$/);
-  const admin = await login(browser, 147);
-  await admin.goto("/admin");
-  await admin.getByRole("button", { name: /^Sign-ups/ }).click();
-  await admin.getByRole("button", { name: "Approve Newcomer Twelve" }).click();
-  await expect(admin.getByRole("button", { name: "Approve Newcomer Twelve" })).toHaveCount(0);
-  await signIn();
   await mapReady(page);
   // Tap my own villa on the map itself.
   await page.locator('[data-villa][data-number="12"]').first().tap();

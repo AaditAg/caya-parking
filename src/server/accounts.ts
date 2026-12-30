@@ -50,7 +50,6 @@ export async function login(db: DB, input: { email: string; password: string }, 
   const [user] = await db.select().from(users).where(eq(users.email, input.email));
   // Always verify something, so response time does not reveal which emails exist.
   const ok = await verify(user?.passwordHash ?? (await (decoyHash ??= hashPassword(newToken()))), input.password);
-  if (user?.pending && ok) throw new UserError("Your account is waiting for an admin to approve it. Please try again later.", "PENDING");
   if (!user || !ok || !user.active) throw new UserError("That email and password don't match. Please try again.");
   await db.delete(rateLimits).where(eq(rateLimits.key, sha(`login-email:${input.email}`)));
   return startSession(db, user.id, now);
@@ -73,7 +72,7 @@ export async function assertVillaHasRoom(tx: Tx, villaId: number) {
   if (n >= MAX_RESIDENTS) throw new UserError(`This villa already has ${MAX_RESIDENTS} residents registered. Ask an admin for help.`);
 }
 
-/** Creates an account that can't do anything until an admin approves it. */
+/** Creates an account and logs it in. Nobody checks who is signing up, so admins are told and can deactivate the account. */
 export async function register(
   db: DB,
   input: { villa: number; name: string; email: string; mobile: string; password: string; emailNeeds?: boolean },
@@ -82,13 +81,16 @@ export async function register(
 ) {
   await rateLimit(db, `signup-ip:${ip}`, 10, HOUR, now);
   const passwordHash = await hashPassword(input.password);
-  await mutate(db, async (tx, outbox) => {
+  return mutate(db, async (tx, outbox) => {
     const [villa] = await tx.select({ id: villas.id }).from(villas).where(eq(villas.number, input.villa));
     if (!villa) throw new UserError(`There's no villa ${input.villa} in Caya or Caya II. Please check the number.`);
     const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, input.email));
     if (taken) throw new UserError("There's already an account with that email. Try logging in instead.");
-    await tx.insert(users).values({ id: newId(), villaId: villa.id, name: input.name, email: input.email, mobile: input.mobile, passwordHash, active: false, pending: true, emailNeeds: input.emailNeeds ?? false, createdAt: now });
-    await notifyAdmins(tx, outbox, { type: "signup", title: `Someone from villa ${input.villa} would like to join`, body: "Check that they live there, then approve or decline them in Admin.", link: "/admin" }, now);
+    await assertVillaHasRoom(tx, villa.id);
+    const id = newId();
+    await tx.insert(users).values({ id, villaId: villa.id, name: input.name, email: input.email, mobile: input.mobile, passwordHash, emailNeeds: input.emailNeeds ?? false, createdAt: now });
+    await notifyAdmins(tx, outbox, { type: "signup", title: `Someone joined from villa ${input.villa}`, body: "They can use the app already. If they don't live there, deactivate their account in Admin.", link: "/admin" }, now);
+    return startSession(tx, id, now);
   });
 }
 

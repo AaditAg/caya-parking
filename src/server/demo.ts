@@ -7,8 +7,6 @@ import { setMailScheduler, UserError, type VillaActor } from "./core";
 import * as p from "./parking";
 
 export const DEMO_PASSWORD = "caya-demo-2026";
-/** Waiting for an admin to approve them. */
-const DEMO_SIGNUPS = [{ villa: 7, name: "Zara Demo" }, { villa: 120, name: "Adam Demo" }];
 const LOGINS = [
   { villa: 1, email: "admin@demo.caya", name: "Amal Demo", role: "admin" as const },
   { villa: 27, email: "host@demo.caya", name: "Hana Demo", role: "resident" as const },
@@ -34,7 +32,6 @@ export async function seedDemo(db: DB, now = Date.now()) {
     const u = rows.find((r) => r.villaId === villa)!;
     return { id: u.id, name: u.name, email: u.email, mobile: u.mobile, role: u.role, villaId: villa, emailNeeds: false };
   };
-  await db.insert(users).values(DEMO_SIGNUPS.map((s) => ({ id: `demo-signup-${s.villa}`, villaId: s.villa, name: s.name, email: `signup${s.villa}@demo.caya`, mobile: `+97155000${String(s.villa).padStart(4, "0")}`, passwordHash, active: false, pending: true, createdAt: now - DAY })));
 
   const midnight = dubaiMidnight(now);
   const win = (start: number, end: number): p.WindowInput => ({ start: start <= now ? "now" : toDubaiInput(start), end: toDubaiInput(end) });

@@ -29,7 +29,7 @@ export default function Landing() {
             <Link href="/register" className="btn-main">Create an account</Link>
             <Link href="/login" className="btn-quiet">Log in</Link>
           </div>
-          <p className="mt-4 text-sm text-muted">Sign up with your villa number. An admin approves each resident before they can see anything.</p>
+          <p className="mt-4 text-sm text-muted">Sign up with your villa number and start straight away.</p>
         </div>
         <div className="h-72 overflow-hidden rounded-3xl border border-line md:h-[30rem]"><DecorativeMap /></div>
       </div>

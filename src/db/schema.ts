@@ -43,7 +43,7 @@ export const users = caya.table(
     passwordHash: text("password_hash").notNull(),
     role: text("role", { enum: ["resident", "admin"] }).notNull().default("resident"),
     active: boolean("active").notNull().default(true),
-    /** Signed up but not yet approved by an admin. Always inactive, so every access check already refuses them. */
+    /** No longer used: sign-ups are active straight away. */
     pending: boolean("pending").notNull().default(false),
     /** No longer used: everyone always sees open posts in the app. */
     muteNeeds: boolean("mute_needs").notNull().default(false),

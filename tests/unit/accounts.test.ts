@@ -4,11 +4,9 @@ import type { DB } from "@/db/client";
 import { passwordResets, users } from "@/db/schema";
 import { DAY } from "@/lib/time";
 import * as acc from "@/server/accounts";
-import { adminDecideSignup, adminEraseUser, adminResetLink, adminSetActive, adminUpdateVilla, getAdminData } from "@/server/admin";
+import { adminEraseUser, adminResetLink, adminSetActive, adminUpdateVilla, getAdminData } from "@/server/admin";
 import { assertDemoAllowed, seedDemo } from "@/server/demo";
 import { listNotifications } from "@/server/queries";
-import { runMaintenance } from "@/server/maintenance";
-import type { Actor } from "@/server/core";
 import { villaReservations } from "@/server/parking";
 import { peakUsage } from "@/lib/capacity";
 import { NOW, resident, testDb } from "./helpers";
@@ -22,52 +20,38 @@ async function makeAdmin() {
   return (await acc.sessionActor(db, (await acc.login(db, { email: "admin@test.example", password: "long-enough-pw" }, "ip", NOW)).token, NOW))!;
 }
 const enter = (n: number, now = NOW, password = "long-enough-pw") => acc.login(db, { email: `p${n}@test.example`, password }, "ip", now);
-async function join(admin: Actor, n: number, villa = 5) {
+async function join(n: number, villa = 5) {
   await acc.register(db, person(n, villa), "ip", NOW);
-  const s = (await getAdminData(db, admin)).signups.find((x) => x.email === `p${n}@test.example`)!;
-  await adminDecideSignup(db, admin, { userId: s.id, approve: true });
-  return s.id;
+  return (await db.select().from(users).where(eq(users.email, `p${n}@test.example`)))[0].id;
 }
 
-it("lets no one in until an admin approves them, for up to 4 residents a villa", async () => {
+it("logs people in as soon as they sign up, for up to 4 residents a villa", async () => {
   const admin = await makeAdmin();
   await expect(acc.register(db, person(1, 999), "ip", NOW)).rejects.toThrow("no villa 999");
-  await acc.register(db, person(1), "ip", NOW);
+  const { token } = await acc.register(db, person(1), "ip", NOW);
+  const user = (await acc.sessionActor(db, token, NOW))!;
+  expect(user).toMatchObject({ villaId: 5, role: "resident", emailNeeds: false });
+  await enter(1);
   await expect(acc.register(db, person(1), "ip", NOW)).rejects.toThrow("already an account");
-  await expect(enter(1)).rejects.toThrow("waiting for an admin");
-  // The wrong password never reveals that a sign-up exists.
   await expect(enter(1, NOW, "wrong-password")).rejects.toThrow("don't match");
-  expect((await db.select().from(users).where(eq(users.email, "p1@test.example")))[0].emailNeeds).toBe(false);
-  const [s] = (await getAdminData(db, admin)).signups;
-  expect(s).toMatchObject({ villa: 5, name: "Person 1", residents: 0 });
-  expect((await getAdminData(db, admin)).residents.map((r) => r.name)).toEqual(["Admin"]);
-  // Reactivating is not a way around approval.
-  await expect(adminSetActive(db, admin, { userId: s.id, active: true })).rejects.toThrow("couldn't find");
-  await adminDecideSignup(db, admin, { userId: s.id, approve: true });
-  const user = (await acc.sessionActor(db, (await enter(1)).token, NOW))!;
-  expect(user).toMatchObject({ villaId: 5, role: "resident" });
-  await expect(adminDecideSignup(db, user, { userId: s.id, approve: true })).rejects.toThrow("Only admins");
-  for (const n of [2, 3, 4]) await join(admin, n);
-  await expect(join(admin, 5)).rejects.toThrow("already has 4");
+  for (const n of [2, 3, 4]) await join(n);
+  await expect(join(5)).rejects.toThrow("already has 4");
+  await join(6, 7);
+  // Deactivating someone makes room, and they can't come back until there is room again.
+  await adminSetActive(db, admin, { userId: user.id, active: false }, NOW);
+  await join(5);
+  await expect(adminSetActive(db, admin, { userId: user.id, active: true }, NOW)).rejects.toThrow("already has 4");
 });
-it("tells admins about sign-ups without naming anyone, and deletes declined or forgotten ones", async () => {
+it("tells admins who joined by villa only", async () => {
   const admin = await makeAdmin();
-  await acc.register(db, person(1), "ip", NOW);
-  await acc.register(db, person(2), "ip", NOW);
+  await join(1);
   const notes = await listNotifications(db, admin);
-  expect(notes[0].title).toContain("villa 5");
+  expect(notes[0].title).toBe("Someone joined from villa 5");
   expect(JSON.stringify(notes)).not.toMatch(/Person|example|\+971/);
-  const s = (await getAdminData(db, admin)).signups.find((x) => x.name === "Person 1")!;
-  await adminDecideSignup(db, admin, { userId: s.id, approve: false });
-  await expect(adminDecideSignup(db, admin, { userId: s.id, approve: true })).rejects.toThrow("already been answered");
-  expect((await getAdminData(db, admin)).signups).toHaveLength(1);
-  await runMaintenance(db, NOW + 31 * DAY);
-  expect((await getAdminData(db, admin)).signups).toHaveLength(0);
-  expect((await getAdminData(db, admin)).residents).toHaveLength(1);
 });
 it("resets a password once, within an hour, and signs out every device", async () => {
   const admin = await makeAdmin();
-  const id = await join(admin, 1);
+  const id = await join(1);
   const { token } = await enter(1);
   const link = await acc.resetLinkFor(db, id, NOW);
   const reset = link.split("#")[1];
@@ -84,8 +68,8 @@ it("resets a password once, within an hour, and signs out every device", async (
 });
 it("emails a reset link only to real accounts, but answers everyone the same way", async () => {
   const admin = await makeAdmin();
-  await join(admin, 1);
-  await acc.register(db, person(2), "ip", NOW);
+  await join(1);
+  await adminSetActive(db, admin, { userId: await join(2), active: false }, NOW);
   const links = () => db.select().from(passwordResets);
   for (const email of ["nobody@test.example", "p2@test.example"]) await acc.requestReset(db, email, "ip", NOW);
   expect(await links()).toHaveLength(0);
@@ -95,25 +79,25 @@ it("emails a reset link only to real accounts, but answers everyone the same way
 });
 it("erases a former resident's details", async () => {
   const admin = await makeAdmin();
-  const id = await join(admin, 1);
+  const id = await join(1);
   await expect(adminEraseUser(db, admin, id)).rejects.toThrow("Deactivate");
   await adminSetActive(db, admin, { userId: id, active: false }, NOW);
   await adminEraseUser(db, admin, id);
   expect(JSON.stringify(await db.select().from(users))).not.toMatch(/Person 1|p1@test|971501234567/);
   expect((await getAdminData(db, admin)).residents).toHaveLength(1);
-  await join(admin, 1); // the email can be used again
+  await join(1); // the email can be used again
 });
 it("limits login attempts per account", async () => {
   for (let i = 0; i < 8; i++) await expect(acc.login(db, { email: "x@test.example", password: "nope" }, `ip${i}`, NOW)).rejects.toThrow("don't match");
   await expect(acc.login(db, { email: "x@test.example", password: "nope" }, "other", NOW)).rejects.toThrow("Too many attempts");
 });
 it("limits sign-ups from one place", async () => {
-  for (let i = 0; i < 10; i++) await acc.register(db, person(i), "ip", NOW);
+  for (let i = 0; i < 10; i++) await acc.register(db, person(i, i + 1), "ip", NOW);
   await expect(acc.register(db, person(11), "ip", NOW)).rejects.toThrow("Too many attempts");
 });
 it("ends sessions the moment a resident is deactivated, and only for admins", async () => {
   const admin = await makeAdmin();
-  await join(admin, 1, 9);
+  await join(1, 9);
   const { token } = await enter(1, Date.now());
   const user = (await acc.sessionActor(db, token))!;
   await expect(adminSetActive(db, user, { userId: admin.id, active: false })).rejects.toThrow("Only admins");

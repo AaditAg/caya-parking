@@ -10,7 +10,7 @@ export default function Page() {
       <Draft />
       <p className="mt-4">Caya Parking helps neighbours lend each other parking spaces. It&apos;s run by residents and isn&apos;t affiliated with the developer or community management.</p>
       <Section title="Who can use it">
-        <p>Residents of Caya and Caya II, once an admin has approved them. Use your real name and your own villa number, and keep your password to yourself.</p>
+        <p>Residents of Caya and Caya II only. An admin can close the account of anyone who doesn&apos;t live here. Use your real name and your own villa number, and keep your password to yourself.</p>
       </Section>
       <Section title="If you offer a space">
         <List>

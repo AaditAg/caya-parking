@@ -14,9 +14,8 @@ const BUTTONS: [prefix: string, label: string][] = [
   ["/bookings/", "See the booking"],
   ["/parking", "Open My Parking"],
   ["/map?need=", "See the post"],
-  ["/admin", "Review sign-ups"],
+  ["/admin", "Open Admin"],
   ["/login", "Log in"],
-  ["/register", "Sign up again"],
 ];
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 

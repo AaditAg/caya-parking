@@ -69,7 +69,8 @@ export async function registerAction(input: { villa: number; name: string; email
   return run(async () => {
     const data = parse(z.object({ villa: villaNumber, name, email, mobile, password, emailNeeds: z.boolean() }), input);
     setMailScheduler((job) => after(job));
-    await accounts.register(getDb(), data, await clientIp());
+    const session = await accounts.register(getDb(), data, await clientIp());
+    await setSessionCookie(session.token, session.expiresAt);
   });
 }
 export async function requestResetAction(input: string): Promise<Result<void>> {
@@ -161,9 +162,6 @@ export async function markReadAction(notificationId: string | null) {
 }
 
 // Admin (each function in admin.ts checks the role)
-export async function decideSignupAction(input: { userId: string; approve: boolean }) {
-  return signedIn(z.object({ userId: id, approve: z.boolean() }), input, (a, d) => admin.adminDecideSignup(getDb(), a, d));
-}
 export async function resetLinkAction(userId: string) {
   return signedIn(id, userId, (a, d) => admin.adminResetLink(getDb(), a, d));
 }

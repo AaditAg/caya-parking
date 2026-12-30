@@ -32,27 +32,21 @@ const Done = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 export function RegisterForm() {
-  const [sent, setSent] = useState(false);
+  const router = useRouter();
   const { busy, error, run } = useAction();
-  if (sent) return (
-    <Done title="Thanks, your sign-up has been sent">
-      <p>An admin will check that you live at that villa. Once they approve you, log in with your email and password.</p>
-      <Link className="link" href="/login">Go to log in</Link>
-    </Done>
-  );
   return (
-    <form method="post" className="space-y-4" onSubmit={(e) => { const v = values(e); void run(() => registerAction({ villa: Number(v("villa")), name: v("name"), email: v("email"), mobile: v("mobile"), password: v("password"), emailNeeds: v("emailNeeds") === "on" }), () => setSent(true)); }}>
-      <Field label="Villa number" name="villa" inputMode="numeric" pattern="[0-9]+" title="Numbers only" autoComplete="off" required hint="An admin will check that you live here." />
+    <form method="post" className="space-y-4" onSubmit={(e) => { const v = values(e); void run(() => registerAction({ villa: Number(v("villa")), name: v("name"), email: v("email"), mobile: v("mobile"), password: v("password"), emailNeeds: v("emailNeeds") === "on" }), () => router.replace("/map")); }}>
+      <Field label="Villa number" name="villa" inputMode="numeric" pattern="[0-9]+" title="Numbers only" autoComplete="off" required hint="The villa you live in. It can't be changed later." />
       <Field label="Your name" name="name" autoComplete="name" required />
       <Field label="Email" name="email" type="email" autoComplete="email" required />
-      <Field label="Mobile number" name="mobile" type="tel" autoComplete="tel" placeholder="050 123 4567" required hint="Seen by admins when they check your sign-up, and by a neighbour once you have a confirmed booking together." />
+      <Field label="Mobile number" name="mobile" type="tel" autoComplete="tel" placeholder="050 123 4567" required hint="Only shown to a neighbour once you have a confirmed booking together." />
       <Field label="Password" name="password" type="password" autoComplete="new-password" minLength={10} required hint="At least 10 characters." />
       <label className="card flex items-start gap-3">
         <input type="checkbox" name="emailNeeds" className="mt-0.5 size-5 shrink-0 accent-green" />
         <span><strong>Email me when any neighbour needs parking</strong><br /><span className="text-sm text-muted">Optional. You&apos;ll always see these posts in the app, and we&apos;ll always email you about your own account, requests and bookings.</span></span>
       </label>
       <ErrorNote>{error}</ErrorNote>
-      <button className="btn-main w-full" disabled={busy}>{busy ? "Sending…" : "Create my account"}</button>
+      <button className="btn-main w-full" disabled={busy}>{busy ? "Creating…" : "Create my account"}</button>
       <p className="text-sm text-muted">By signing up you agree to the <Link className="link" href="/terms">terms</Link>. See how we use your details in the <Link className="link" href="/privacy">privacy notice</Link>.</p>
       <p className="text-center text-sm text-muted">Already registered? <Link className="link" href="/login">Log in</Link></p>
     </form>

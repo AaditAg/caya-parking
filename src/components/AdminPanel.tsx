@@ -2,20 +2,20 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { decideSignupAction, eraseUserAction, resetLinkAction, resolveReportAction, setActiveAction, updateVillaAction } from "@/server/actions";
+import { eraseUserAction, resetLinkAction, resolveReportAction, setActiveAction, updateVillaAction } from "@/server/actions";
 import type { AdminData } from "@/server/admin";
 import { PHASE_NAMES } from "@/lib/labels";
 import { GATES } from "@/lib/graph";
-import { formatDay, formatTime, formatWindow } from "@/lib/time";
+import { formatWindow } from "@/lib/time";
 import { CommunityMap, type MapHandle, type VillaView } from "./map/CommunityMap";
 import { Dialog, ErrorNote, Field, useAction } from "./ui/forms";
 
-const TABS = [["signups", "Sign-ups"], ["residents", "Residents"], ["villas", "Villas"], ["reports", "Reports"]] as const;
+const TABS = [["residents", "Residents"], ["villas", "Villas"], ["reports", "Reports"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export function AdminPanel({ d, now }: { d: AdminData; now: number }) {
-  const [tab, setTab] = useState<Tab>(d.signups.length ? "signups" : "residents");
-  const waiting: Partial<Record<Tab, number>> = { signups: d.signups.length, reports: d.reports.filter((r) => r.status === "open").length };
+  const [tab, setTab] = useState<Tab>("residents");
+  const waiting: Partial<Record<Tab, number>> = { reports: d.reports.filter((r) => r.status === "open").length };
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold">Admin</h1>
@@ -23,7 +23,6 @@ export function AdminPanel({ d, now }: { d: AdminData; now: number }) {
         {TABS.map(([key, label]) => <button key={key} type="button" className="chip" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}{waiting[key] ? ` (${waiting[key]})` : ""}</button>)}
       </div>
       {tab === "residents" && <Residents d={d} />}
-      {tab === "signups" && <Signups d={d} now={now} />}
       {tab === "villas" && <Villas d={d} />}
       {tab === "reports" && <Reports d={d} now={now} />}
     </div>
@@ -81,30 +80,6 @@ function Residents({ d }: { d: AdminData }) {
           <button type="button" className="btn-quiet w-full" onClick={() => setTarget(null)}>Cancel</button>
         </Dialog>
       )}
-    </section>
-  );
-}
-
-function Signups({ d, now }: { d: AdminData; now: number }) {
-  const router = useRouter();
-  const { busy, error, run } = useAction();
-  const decide = (userId: string, approve: boolean) => run(() => decideSignupAction({ userId, approve }), () => router.refresh());
-  return (
-    <section className="space-y-3" aria-label="Sign-ups">
-      <p className="text-muted">Check that each person really lives at the villa before you approve them, for example by calling them. Declining deletes their details.</p>
-      <ErrorNote>{error}</ErrorNote>
-      {d.signups.length === 0 && <p className="card text-muted">No one is waiting for approval.</p>}
-      <ul className="space-y-2">
-        {d.signups.map((s) => (
-          <li key={s.id} className="card space-y-3">
-            <p className="break-words"><strong>{s.name}</strong>, villa {s.villa}<br /><span className="text-sm text-muted">{s.email}<br /><a className="link" href={`tel:${s.mobile}`}>{s.mobile}</a><br />Signed up {formatDay(s.createdAt, now)}, {formatTime(s.createdAt)}. {s.residents === 0 ? "No one else is registered at this villa." : `${s.residents} already registered at this villa.`}</span></p>
-            <div className="flex gap-2">
-              <button type="button" className="btn-main flex-1" disabled={busy} aria-label={`Approve ${s.name}`} onClick={() => decide(s.id, true)}>Approve</button>
-              <button type="button" className="btn-quiet flex-1" disabled={busy} aria-label={`Decline ${s.name}`} onClick={() => decide(s.id, false)}>Decline</button>
-            </div>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

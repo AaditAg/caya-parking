@@ -29,8 +29,6 @@ The password for every demo account is `caya-demo-2026`.
 | Admin | `admin@demo.caya` | 1, Caya |
 | 38 more residents | `villa35@demo.caya`, `villa163@demo.caya`, ... | same number |
 
-Two people, at villas 7 and 120, are waiting for the admin to approve them.
-
 ## Commands
 
 | Command | What it does |
@@ -77,7 +75,7 @@ src/app       routes; everything inside (app) requires a login
 - **Privacy.** `src/server/queries.ts` builds every response field by field. Contact details and plates come only from `getBooking`, which returns nothing unless the reader belongs to one of the two villas and the booking is confirmed. The map gets free time only, so a fully booked villa looks the same as one with nothing offered.
 - **Guest links.** `/guest/<token>` is the one page that shows booking data without a login. The host turns it on per booking. `getGuestView` returns only the two villas, times, note and a numbered map with nothing about other villas' offers or residents, and the link ends 3 hours after the booking or when it is cancelled.
 - **Live updates.** Open pages call `/api/pulse` every 4 seconds while visible (every 30 after 5 idle minutes). `writeTx` raises one version number with every change, and a page reloads its data only when that number moves. No browser connects to Supabase.
-- **Access.** Every page, API route and action checks the session on the server. Admin functions check the role themselves. Sessions are random tokens stored as hashes and are deleted on deactivation. Passwords use Argon2id. New sign-ups can't log in until an admin approves them. Password reset links are stored as hashes, work once and last an hour.
+- **Access.** Every page, API route and action checks the session on the server. Admin functions check the role themselves. Sessions are random tokens stored as hashes and are deleted on deactivation. Passwords use Argon2id. Anyone who signs up can use the app straight away, up to 4 accounts a villa; admins are told and can deactivate them. Password reset links are stored as hashes, work once and last an hour.
 - **Map.** One SVG with `viewBox="0 0 1230 1180"`. Pan and zoom set a transform directly, so React does not re-render while dragging. Below 0.78 pixels per map unit, villas simplify and free spaces are grouped into counts.
 - **Walking routes.** `src/lib/graph.ts` joins streets and footpaths into a graph and runs Dijkstra from the resident's door. Gate suggestions use streets only.
 
@@ -148,6 +146,5 @@ Backups contain names, mobile numbers and possibly number plates. Encrypt them a
 - "Tonight" means 7pm. "This weekend" means Saturday at 7pm, or Sunday if it is already Sunday.
 - Walking times assume about 0.5 metres per map unit and 75 metres a minute. Both are estimates.
 - Changing a villa's number to one already in use swaps the two.
-- Email addresses are not confirmed automatically. The admin checks who is signing up, and the mobile number is shown for that.
-- A declined sign-up is deleted. An unanswered one is deleted after 30 days.
+- Nothing checks that a person lives at the villa they enter, or that their email address is theirs. An admin can deactivate an account afterwards.
 - Until SMTP is set up, admins can create a password link for a resident. Admins reset their own password by email.

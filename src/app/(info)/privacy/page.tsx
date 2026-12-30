@@ -21,11 +21,12 @@ export default function Page() {
       </Section>
       <Section title="Who can see it">
         <List>
-          <li><strong>Approved residents</strong> see villa numbers with free spaces, which villas have joined, parking posts and their notes. They don&apos;t see names, mobile numbers or number plates.</li>
+          <li><strong>Anyone with an account</strong> sees villa numbers with free spaces, which villas have joined, parking posts and their notes. They don&apos;t see names, mobile numbers or number plates. We ask that only residents sign up, but we don&apos;t check each person first.</li>
+          <li><strong>Others registered at your villa</strong> share its offers, requests and bookings with you.</li>
           <li><strong>A villa you ask directly</strong> sees your villa number and message. No other residents do.</li>
           <li><strong>The two villas in a confirmed booking</strong> see each other&apos;s name and mobile number, and the guests&apos; number plates. This stops if the booking is cancelled.</li>
           <li><strong>Guests</strong> can be sent a link by the host. Anyone with it sees which two villas are involved, the booking times, the owner&apos;s parking note and a map with villa numbers. It shows no names, mobile numbers or number plates, and stops working 3 hours after the booking ends.</li>
-          <li><strong>Admins</strong> see residents&apos; names, emails and villas, the mobile numbers of people waiting for approval, and problem reports. The people who run the website can also reach the database.</li>
+          <li><strong>Admins</strong> see residents&apos; names, emails and villas, and problem reports. The people who run the website can also reach the database.</li>
           <li><strong>Our hosting companies</strong> store and process the data for us: Supabase holds the database in Ireland and Vercel runs the website. Google delivers our emails through Gmail.</li>
           <li><strong>Other visitors who aren&apos;t logged in</strong> see no resident or villa details.</li>
         </List>
@@ -34,7 +35,6 @@ export default function Page() {
         <List>
           <li>Number plates are hidden 7 days after a booking ends, and deleted soon after. They&apos;re deleted straight away if the booking is cancelled.</li>
           <li>Notifications are deleted after 90 days.</li>
-          <li>Sign-ups that are declined are deleted straight away. Unanswered ones are deleted after 30 days.</li>
           <li>Your account and booking history are kept until you ask us to delete your account.</li>
         </List>
       </Section>
